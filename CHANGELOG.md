@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Docs: `SECURITY_MODEL.md`, the threat model (trust boundaries, components,
+  entry points, assets, attacker profiles, existing controls, open questions),
+  linked from `README.md` and `README.zh.md`.
+
+### Changed
+- Docs: security model corrections — bzip2 is listed alongside gzip/xz,
+  option injection is attributed to the adapter parameter allowlists (argv
+  alone is not a mitigation), and the public API and environment lists name
+  `iter_align`, `find`, `ispcr_many` and `GSEEK_TOOL_HASH`.
+
 ## [0.10.5] - 2026-11-09
 
 ### Added

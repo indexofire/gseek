@@ -8,10 +8,10 @@ gseek is a zero-runtime-dependency Python library (`src/gseek`) and CLI (`gseek`
 
 Trust boundaries:
 - **Caller → gseek API/CLI**: request params, input paths, manifest paths, primer tables, output paths.
-- **Files → parsers**: sequence files (FASTA/FASTQ, gzip/xz), primer tables (TSV/JSON), run manifests (JSON), and the external tools' output files (TSV/PAF/SAM/CSV/coords), which gseek parses.
+- **Files → parsers**: sequence files (FASTA/FASTQ, gzip/bzip2/xz), primer tables (TSV/JSON), run manifests (JSON), and the external tools' output files (TSV/PAF/SAM/CSV/coords), which gseek parses.
 - **gseek → subprocess**: argv built by adapters, environment, and the resolved binary path (`execution/`).
 - **gseek ↔ filesystem cache**: the index cache under `GSEEK_CACHE_DIR` / `$XDG_CACHE_HOME/gseek` / `~/.cache/gseek`, plus run workspaces under `GSEEK_TMPDIR` or the system temp. These may be shared with other local users on a multi-user host (HPC).
-- **Environment → tool resolution**: `GSEEK_<BINARY>`, `GSEEK_PATH_PREPEND`, `PATH`, `GSEEK_MAX_DECOMPRESSED_BYTES`, `GSEEK_INDEX_*`, `GSEEK_ENGINE`-style switches (`compat.py`).
+- **Environment → tool resolution**: `GSEEK_<BINARY>`, `GSEEK_PATH_PREPEND`, `PATH`, `GSEEK_TOOL_HASH`, `GSEEK_MAX_DECOMPRESSED_BYTES`, `GSEEK_INDEX_*`, `GSEEK_ENGINE`-style switches (`compat.py`).
 
 ## 2. Components
 
@@ -28,7 +28,7 @@ Trust boundaries:
 
 ## 3. Entry points and who can reach them
 
-- Python API (`gseek.api.align/distance/replay/verify/backends`, `ispcr`, `batch.align_many`): any code that imports gseek, including consumer services that may pass through data from their own users.
+- Python API (`gseek.api.align/iter_align/distance/find/replay/verify/backends`, `gseek.ispcr/ispcr_many`, `batch.align_many`): any code that imports gseek, including consumer services that may pass through data from their own users.
 - CLI subcommands: `align`, `distance`, `replay`, `verify`/`manifest verify`, `index list|gc`, `ispcr`, `doctor`, `backends`: whoever runs the CLI.
 - Indirect: files on disk (inputs, manifests, cache entries) that another party may have produced or can modify.
 
@@ -42,7 +42,7 @@ Trust boundaries:
 
 ## 5. Attacker profiles (all in scope by default)
 
-1. **Supplier of untrusted input files**: crafted FASTA/FASTQ/gzip or primer tables, reaching gseek through a consumer service or a downloaded dataset.
+1. **Supplier of untrusted input files**: crafted FASTA/FASTQ or compressed (gzip/bzip2/xz) input, or primer tables, reaching gseek through a consumer service or a downloaded dataset.
 2. **Supplier of a crafted run manifest** passed to `replay`/`verify`: path traversal, reading or hashing arbitrary files, forcing unexpected tool execution or params.
 3. **Untrusted request params** passed by a consumer: argv/flag injection into tool commands, output paths escaping the workspace.
 4. **Co-tenant local user** on a shared host: cache/temp dir races, symlink attacks, index poisoning in a shared `GSEEK_CACHE_DIR`.
@@ -51,8 +51,8 @@ Trust boundaries:
 
 ## 6. Existing controls
 
-- No `shell=True`; argv is passed as a list (`execution/executor.py`, AGENTS.md section 9).
-- Replay never executes recorded argv; it re-plans through the adapter (`replay.py`). `--strict-paths` confines paths to `base_dir`; `validate_path_text`.
+- No `shell=True`: every command is an argv list handed straight to the tool, never a shell string (`execution/executor.py`, AGENTS.md section 9). On its own that does not stop option injection, so adapters also take parameters only from a per-backend allowlist (unknown keys are rejected with `UnsupportedFeatureError`, e.g. `minimap2._validated_params`; backends without tunables ignore `params`), map each accepted key to a fixed flag, pass its value as a separate argv element, and resolve input paths to absolute paths before planning; a caller cannot append arbitrary tool flags.
+- Replay never executes recorded argv; it re-plans through the adapter (`replay.py`). `--strict-paths` (opt-in) confines recorded paths to `base_dir` after resolving symlinks; manifest path text is validated (`validate_path_text`).
 - Workspace path checks: `checked_workspace_parts` rejects absolute paths and `..` (`execution/workspace.py`).
 - Index cache: strict key/adapter-name validation, symlink checks on lookup/staging/gc, `_resolved_within`, private modes, atomic publish via `os.replace`, leases and locks (`index.py`). Regression tests are in `tests/test_security_hardening.py`.
 - Manifests are written 0600 and size-capped on read (`provenance.py`). The manifest env is an allowlist (`execution/command.py`).
