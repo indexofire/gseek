@@ -64,7 +64,7 @@ def replay(
     """
     path = Path(manifest)
     document = read_manifest(path)
-    root = Path(base_dir) if base_dir is not None else path.parent
+    root = Path(base_dir) if base_dir is not None else path.resolve().parent
     if check and document.result_hash is None:
         raise ManifestError(
             "replay --check requires a manifest with a result_hash",
