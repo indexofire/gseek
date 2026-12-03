@@ -832,3 +832,32 @@ def test_cli_replay_defaults_to_strict_paths(tmp_path: Path, capsys) -> None:
     manifest_path, _, _ = _outside_base_manifest(tmp_path)
     assert main(["replay", str(manifest_path), "--json"]) == 4
     assert "escapes the base directory" in capsys.readouterr().err
+
+
+def test_replay_rejection_does_not_disclose_symlink_target(tmp_path: Path) -> None:
+    base = tmp_path / "base"
+    base.mkdir()
+    _, manifest_path, store, _, _ = _manifest_run(base)
+    hidden = tmp_path / "hidden-dir-name"
+    hidden.mkdir()
+    (hidden / "real.fa").write_text(">x\nACGT\n", encoding="utf-8")
+    (base / "link.fa").symlink_to(hidden / "real.fa")
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    payload["inputs"][0]["path"] = "link.fa"
+    manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ManifestError) as excinfo:
+        replay(manifest_path, store=store)
+    assert "hidden-dir-name" not in str(excinfo.value)
+    assert "hidden-dir-name" not in json.dumps(excinfo.value.context)
+
+
+def test_replay_default_base_follows_symlinked_manifest(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    _, manifest_path, store, _, _ = _manifest_run(real)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    link = elsewhere / "run.json"
+    link.symlink_to(manifest_path)
+    assert verify(link) == ()
+    assert replay(link, check=True, store=store).matches is True

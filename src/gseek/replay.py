@@ -236,7 +236,7 @@ def _resolve(value: str, root: Path, *, strict: bool = False) -> Path:
         if not resolved.is_relative_to(base):
             raise ManifestError(
                 f"manifest path escapes the base directory: {value!r}",
-                context={"path": str(resolved), "base_dir": str(base)},
+                context={"path": value, "base_dir": str(base)},
             )
     return resolved
 
