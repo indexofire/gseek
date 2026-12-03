@@ -30,6 +30,7 @@ def test_builtin_backends_are_registered() -> None:
         "skani",
         "sylph",
         "diamond",
+        "fastani",
     }
 
     assert gseek.get_backend("blastn").spec.name == "blast"
@@ -71,7 +72,7 @@ def test_capability_routing() -> None:
     fasta_distance = {
         spec.name for spec in gseek.find(input=InputKind.FASTA, output=OutputKind.DISTANCE)
     }
-    assert fasta_distance == {"mash", "sourmash", "skani"}
+    assert fasta_distance == {"mash", "sourmash", "skani", "fastani"}
 
     paired_fastq_distance = {
         spec.name
@@ -94,6 +95,7 @@ def test_cli_lists_builtin_backends(capsys) -> None:
         "skani",
         "sylph",
         "diamond",
+        "fastani",
     }
     assert all(item["family"] for item in payload)
 

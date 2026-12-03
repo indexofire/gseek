@@ -1,0 +1,1 @@
+q_close.fna	ref1.fna	97.5	20

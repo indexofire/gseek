@@ -1,0 +1,2 @@
+q_close.fna	ref1.fna	97.5471	20	20
+q_mid.fna	ref2.fna	94.8547	18	18

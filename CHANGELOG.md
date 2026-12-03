@@ -7,6 +7,17 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`fastani` backend** (FastANI >= 1.3): whole-genome ANI, the reference
+  implementation other ANI tools approximate. Alignment-free with no index;
+  one query/reference uses `-q`/`-r`, several use `--ql`/`--rl` list files,
+  and each reported pair becomes a `DistanceRecord` (`ani`, `aligned_fraction`
+  = matches / total fragments, `fastani_ani` metric with the raw counts and
+  paths as tags). Pairs under FastANI's 80% ANI floor are a 0-byte result —
+  an empty `DistanceResult`, not an error. `kmer` (<= 16), `frag_len`,
+  `min_fraction` and `max_ratio_diff` are exposed as params; same-basename
+  genomes are rejected up front because their rows would be
+  indistinguishable. Real-tool fixtures (all-vs-all, CRLF, empty) and
+  integration tests (replay, determinism, distant pair) included.
 - **`diamond` backend** (DIAMOND >= 2.1): `blastp` (protein query) and
   `blastx` (translated DNA query) against a content-addressed `diamond
   makedb` protein database, a consumer-owned `.dmnd` via `params={"db": ...}`,

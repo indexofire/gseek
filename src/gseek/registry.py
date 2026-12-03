@@ -30,6 +30,7 @@ BUILTIN_MODULES: tuple[str, ...] = (
     "gseek.adapters.skani",
     "gseek.adapters.sylph",
     "gseek.adapters.diamond",
+    "gseek.adapters.fastani",
 )
 
 _REGISTRY: dict[str, type[BaseAdapter]] = {}
