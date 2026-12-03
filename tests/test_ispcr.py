@@ -373,3 +373,11 @@ def test_run_budgets_are_capped_before_scanning(tmp_path: Path) -> None:
         ispcr(tmp_path / "missing.fna", [pair], max_mismatches=50)
     with pytest.raises(UsageError, match="max_edits"):
         ispcr(tmp_path / "missing.fna", [pair], max_edits=50)
+
+
+def test_size_excluded_pairs_do_not_cap_the_run_budget(tmp_path: Path) -> None:
+    genome = _genome(tmp_path, "C" * 50 + FWD + "A" * 200 + _rc(REV) + "G" * 50)
+    short = PrimerPair("short", "ACGTACGT", "TTGGCCAA", min_size=10, max_size=20)
+    pair = PrimerPair("p", FWD, REV, min_size=100, max_size=400)
+    result = ispcr(genome, [short, pair], max_mismatches=4, min_size=100)
+    assert {amplicon.pair for amplicon in result.amplicons} == {"p"}

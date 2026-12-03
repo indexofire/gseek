@@ -675,6 +675,10 @@ def ispcr(
     if min_size is not None and max_size is not None and min_size > max_size:
         raise UsageError(f"min_size {min_size} exceeds max_size {max_size}")
     for pair in pairs:
+        low = pair.min_size if min_size is None else max(pair.min_size, min_size)
+        high = pair.max_size if max_size is None else min(pair.max_size, max_size)
+        if low > high:
+            continue
         _check_budgets(
             pair,
             default_mismatches if pair.max_mismatches is None else pair.max_mismatches,
