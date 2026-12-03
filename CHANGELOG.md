@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-12-04
+
 ### Added
 - **`bwa-mem2` backend**: the BWA-MEM drop-in accelerator as a BWA variant
   (`BwaMem2Adapter(BwaAdapter)`): identical planner, params and SAM parsing,
