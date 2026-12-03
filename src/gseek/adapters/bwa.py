@@ -21,13 +21,6 @@ from gseek.io import merge_fasta
 from gseek.model import AlignmentRecord, IndexRef
 from gseek.types import IndexScope, InputKind, JsonValue, OutputKind
 
-_INDEX_ARTIFACTS = (
-    "targets.amb",
-    "targets.ann",
-    "targets.bwt",
-    "targets.pac",
-    "targets.sa",
-)
 _ALLOWED_INDEX_PARAMS = frozenset({"algorithm", "block_size", "threads", "timeout_s"})
 _ALLOWED_ALIGN_PARAMS = frozenset(
     {
@@ -96,6 +89,17 @@ _VALUE_PARAMS = {
 class BwaAdapter(BaseAdapter):
     """BWA-MEM alignment with target indexes and SAM streaming."""
 
+    #: Executable and index layout; BWA-MEM2 (a drop-in with its own index
+    #: format) overrides these instead of duplicating the planner.
+    binary: str = "bwa"
+    index_artifacts: tuple[str, ...] = (
+        "targets.amb",
+        "targets.ann",
+        "targets.bwt",
+        "targets.pac",
+        "targets.sa",
+    )
+
     spec = BackendSpec(
         name="bwa",
         family="bwa",
@@ -137,7 +141,7 @@ class BwaAdapter(BaseAdapter):
         index_dir.mkdir(parents=True, exist_ok=True)
         merged = merge_fasta(request.target, index_dir / "targets.fasta")
         prefix = index_dir / "targets"
-        argv: list[str] = ["bwa", "index"]
+        argv: list[str] = [self.binary, "index"]
         if "algorithm" in request.params:
             argv.extend(["-a", str(request.params["algorithm"])])
         if "block_size" in request.params:
@@ -146,7 +150,7 @@ class BwaAdapter(BaseAdapter):
         return IndexPlan(
             commands=(CommandPlan(argv=tuple(argv), label="bwa index"),),
             entry="targets",
-            artifacts=_INDEX_ARTIFACTS,
+            artifacts=self.index_artifacts,
             params=self.index_params(request.params),
         )
 
@@ -185,7 +189,7 @@ class BwaAdapter(BaseAdapter):
 
         index_dir = (ctx.index_dir or ctx.workspace).resolve()
         argv: list[str] = [
-            "bwa",
+            self.binary,
             "mem",
             "-t",
             str(max(1, request.threads)),
