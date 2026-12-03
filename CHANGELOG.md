@@ -7,6 +7,18 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`bwa-mem2` backend**: the BWA-MEM drop-in accelerator as a BWA variant
+  (`BwaMem2Adapter(BwaAdapter)`): identical planner, params and SAM parsing,
+  its own binary probe (`bwa-mem2 version` ends in a bare `2.2.1` line) and
+  index namespace (`.0123/.amb/.ann/.bwt.2bit.64/.pac`, no `.sa`/`.bwt`).
+  `BwaAdapter` now exposes `binary` / `index_artifacts` class attributes
+  instead of module constants (BWA behaviour unchanged).
+- **minimap2 SAM output**: `params={"output_format": "sam"}` adds
+  `-a --sam-hit-only` and routes stdout through the shared SAM parser
+  (`sam_nm` identity, `tp`/`ms`/`cm`/`de`/`rl` tags carried,
+  `tp:A:P` + `SA` supplementary rows with hard clips handled). PAF remains the
+  default; a real-tool test asserts PAF and SAM agree on coordinates,
+  strand, identity and MAPQ for every record.
 - **`bowtie2` backend** (Bowtie 2 >= 2.3): the classic BWA-MEM counterpart.
   `bowtie2-build` index (six `.bt2` artifacts, content-only key), `bowtie2
   -x` with `-U` or native paired `-1/-2`, `--no-unal`, and params `preset`

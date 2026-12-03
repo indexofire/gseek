@@ -89,7 +89,8 @@ reference 文件的 basename 唯一性：撞名（如 `dir1/alleles.fa` 与 `dir
 | 家族 | 实现 | 输入 | 输出 | 索引 | 配对 | 流式 | 线程 | 坐标 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `blast` | `blastn` / `blastp` / `blastx` / `blastx-fast` / `tblastn` / `tblastx` | FASTA | tabular | target | 否 | 是 | 是 | 有 | 蛋白模式需单独参数 |
-| `minimap2` | `minimap2` | FASTA / FASTQ | PAF / SAM | target | 是 | 是 | 是 | 有 | 预设决定灵敏度 |
+| `minimap2` | `minimap2` | FASTA / FASTQ | PAF / SAM | target | 是 | 是 | 是 | 有 | 预设决定灵敏度；SAM 走 `output_format="sam"`（`-a --sam-hit-only`，共享 SAM 解析器） |
+| `bwa-mem2` | `bwa-mem2 index` / `mem` | FASTA / FASTQ | SAM | target（`.0123/.amb/.ann/.bwt.2bit.64/.pac`） | 否 | 是 | 是 | 有 | BWA 变体：同 CLI/SAM/参数面，独立索引命名空间；版本串为裸 `2.2.1` 行 |
 | `mummer` | `nucmer` + `show-coords` | FASTA | coords | 无 | 否 | 是 | 有限 | 有 | 需处理 delta |
 | `kma` | `kma` | FASTA / FASTQ | `.res` | target | 是 | 否（文件） | 是 | 无 | 模板级结果 |
 | `bwa` | `bwa mem` | FASTA / FASTQ | SAM | target | 是 | 是 | 是 | 有 | 需要 SAM 解析器 |
