@@ -7,6 +7,16 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`diamond` backend** (DIAMOND >= 2.1): `blastp` (protein query) and
+  `blastx` (translated DNA query) against a content-addressed `diamond
+  makedb` protein database, a consumer-owned `.dmnd` via `params={"db": ...}`,
+  or a workspace-built database under `index="none"`. Output is the BLAST
+  outfmt-6 layout plus `gaps`, so match counts are exact; sensitivity levels
+  (`fast` … `ultra-sensitive`), `evalue`, `max_targets`, `min_identity`
+  (`--id`) and `query_cover` are exposed as params. Records carry
+  `identity_method=diamond_pident`; blastx keeps nucleotide query and
+  amino-acid target coordinates as DIAMOND reports them. Real-tool fixtures
+  (blastp, blastx, gapped, CRLF, empty) and integration tests included.
 - **Pairwise alignment (`gseek.pairwise`)** — an Edlib-style aligner with no
   external tool: `edit_distance` (Myers' bit-vector, any pattern length),
   `pairwise_align` in three modes — `global` (Needleman-Wunsch, unit-cost
