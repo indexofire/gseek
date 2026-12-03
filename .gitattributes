@@ -1,6 +1,9 @@
 # Normalize text files to LF; keep binaries and generated archives untouched.
 * text=auto eol=lf
 
+# Parser fixtures that deliberately carry CRLF line endings must be stored
+# byte-for-byte, or the CRLF golden tests silently test LF on fresh clones.
+tests/fixtures/**/*crlf* -text
 *.png binary
 *.jpg binary
 *.jpeg binary
