@@ -1,0 +1,3 @@
+# gseek-fixture: {"tool": "diamond", "version": "2.2.9", "command": "diamond blastx -q query.fna -d refs -o blastx.tsv -f 6 <same 16 columns>"}
+{"query_id": "qC_dna", "target_id": "refC", "strand": "+", "identity": 100.0, "query_coverage": 24.896265560165975, "target_coverage": 100.0, "query_start": 0, "query_end": 540, "target_start": 0, "target_end": 180}
+{"query_id": "qC_dna", "target_id": "refD", "strand": "+", "identity": 100.0, "query_coverage": 8.298755186721992, "target_coverage": 15.0, "query_start": 543, "query_end": 723, "target_start": 0, "target_end": 60}

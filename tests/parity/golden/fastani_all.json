@@ -1,0 +1,3 @@
+# gseek-fixture: {"tool": "fastANI", "version": "1.34", "command": "fastANI --ql queries.txt --rl refs.txt -o all.txt -t 2"}
+{"query_id": "q_close.fna", "reference_id": "ref1.fna", "ani": 97.5471, "aligned_fraction": 1.0, "metric": "fastani_ani"}
+{"query_id": "q_mid.fna", "reference_id": "ref2.fna", "ani": 94.8547, "aligned_fraction": 1.0, "metric": "fastani_ani"}

@@ -1,0 +1,5 @@
+# gseek-fixture: {"tool": "bowtie2", "version": "2.5.5", "command": "bowtie2 -p 2 -x refidx -U reads.fq -S unpaired.sam"}
+{"query_id": "r_fwd", "target_id": "ctg1", "strand": "+", "identity": 100.0, "query_coverage": 100.0, "target_coverage": 3.3333333333333335, "query_start": 0, "query_end": 100, "target_start": 100, "target_end": 200}
+{"query_id": "r_rev", "target_id": "ctg1", "strand": "-", "identity": 100.0, "query_coverage": 100.0, "target_coverage": 3.3333333333333335, "query_start": 0, "query_end": 100, "target_start": 600, "target_end": 700}
+{"query_id": "r_mm", "target_id": "ctg1", "strand": "+", "identity": 99.0, "query_coverage": 100.0, "target_coverage": 3.3333333333333335, "query_start": 0, "query_end": 100, "target_start": 1000, "target_end": 1100}
+{"query_id": "r_clip", "target_id": "ctg1", "strand": "+", "identity": 89.01098901098901, "query_coverage": 91.0, "target_coverage": 3.033333333333333, "query_start": 0, "query_end": 100, "target_start": 1499, "target_end": 1590}

@@ -680,3 +680,34 @@ $ gseek pairwise -q ACGTTGCA -t TTTTACGTTGCAGGGG -m infix
 结果文档为 `gseek.pairwise/1`。记录带 `cigar` 与 `edit_distance`（或 `score`）标签、
 `identity_method` 为 `pairwise_edit` 或 `pairwise_sw`，以及带空位的 `query_aligned` /
 `target_aligned` 字符串，无需重跑即可复核。
+
+## 15. Parity 工具（`gseek.testing`）
+
+消费者（gside/gspec/gmlst）与适配器作者需要确认 gseek 的记录仍然表达消费者旧代码
+所表达的含义。`gseek.testing` 把这件事声明化：golden 夹具自带 provenance，消费者公式
+是具名库，比较结果报告*哪个字段*漂移了。
+
+```python
+import json
+from gseek import testing
+
+fields = testing.gside_blast_fields()              # identity=pident，coverage=100*aligned/length
+rows = [json.loads(line) for line in testing.read_fixture("tests/parity/golden/diamond_blastp.json")]
+testing.compare_records(result.records, rows, fields=fields).assert_ok("diamond vs golden")
+
+# 采集侧：由记录再生成 golden（每条记录一行 JSON）
+testing.write_fixture(path, [json.dumps(r) for r in testing.to_golden(result.records, fields=fields)],
+                      tool="diamond", version="2.2.9", command="diamond blastp ...")
+
+# shadow 模式：legacy 行 vs gseek 记录，使用同一套库
+report = testing.shadow(run_legacy_rows, lambda: gseek.align(...).records, fields=fields)
+```
+
+| 概念 | 规则 |
+|---|---|
+| 夹具 provenance | 首行 `# gseek-fixture: {"tool","version","command"}`；`read_fixture` 只剥离该行，`fixture_provenance` 返回它 |
+| 对齐 | 记录与行按 `key_fields`（默认 `query_id`、`target_id`、`query_start`、`target_start`）对齐——记录侧是属性名、行侧是列名，两侧不可能不一致；距离记录用 `("query_id", "reference_id")` |
+| 容差 | `FieldSpec.tol` 仅作用于实数；枚举按值比较（`Strand.PLUS` 等于 `"+"`）；其余精确比较 |
+| 报告 | `ParityReport.ok`、`.matched`、`.missing`、`.unexpected`、`.diffs`（`FieldDiff` 给出键、字段、期望值、实际值）、`.summary()`、`.assert_ok(msg)` 抛出并点名首个漂移 |
+| 仅比较存在的字段 | 行里没有的字段不检查，golden 可以先只有坐标再逐步扩充 |
+| 公式库 | `gside_blast_fields`（pident；`100*aligned/length`）、`gside_paf_fields`（`100*nmatch/alen`）、`gspec_blast_fields`、`gspec_paf_fields`（`100*(alen-NM)/alen`）、`gmlst_blast_fields`（`alen/qlen`）、`gmlst_paf_fields`（`100*nmatch/(nmatch+NM)`）、`gmlst_kma_fields`、`gmlst_mummer_fields`——即 dev/compatibility.md §5.1 的公式，按名引用 |

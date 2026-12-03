@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **`gseek.testing`**: parity and golden-fixture tooling for consumers and
+  adapter authors. Golden fixtures carry a provenance header
+  (`write_fixture` / `read_fixture` / `fixture_provenance`: tool, version,
+  command); `compare_records` lines records up with expected rows by
+  `key_fields` and reports matched / missing / unexpected / per-field diffs
+  (`ParityReport.assert_ok` names the first drift); `to_golden` regenerates
+  expected rows from records; `shadow` compares a legacy callable with gseek
+  records. Consumer formula libraries (`gside_blast_fields`,
+  `gside_paf_fields`, `gspec_blast_fields`, `gspec_paf_fields`,
+  `gmlst_blast_fields`, `gmlst_paf_fields`, `gmlst_kma_fields`,
+  `gmlst_mummer_fields`) encode dev/compatibility.md §5.1 by name. Proven
+  golden files for diamond (blastp/blastx), bowtie2 (unpaired, local `-k 5`)
+  and fastani live under `tests/parity/golden/`.
+
 ## [0.10.6] - 2026-12-04
 
 ### Added

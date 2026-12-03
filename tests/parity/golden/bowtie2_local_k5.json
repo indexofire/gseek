@@ -1,0 +1,7 @@
+# gseek-fixture: {"tool": "bowtie2", "version": "2.5.5", "command": "bowtie2 -p 2 -x repidx -U rep_reads.fq -S local.sam --local -k 5"}
+{"query_id": "rm", "target_id": "repctg", "strand": "+", "identity": 100.0, "query_coverage": 100.0, "target_coverage": 1.797752808988764, "query_start": 0, "query_end": 80, "target_start": 3300, "target_end": 3380, "is_primary": true}
+{"query_id": "rm", "target_id": "repctg", "strand": "+", "identity": 100.0, "query_coverage": 100.0, "target_coverage": 1.797752808988764, "query_start": 0, "query_end": 80, "target_start": 2150, "target_end": 2230, "is_primary": false}
+{"query_id": "rm", "target_id": "repctg", "strand": "+", "identity": 100.0, "query_coverage": 100.0, "target_coverage": 1.797752808988764, "query_start": 0, "query_end": 80, "target_start": 1000, "target_end": 1080, "is_primary": false}
+{"query_id": "rm_local", "target_id": "repctg", "strand": "+", "identity": 100.0, "query_coverage": 75.0, "target_coverage": 1.348314606741573, "query_start": 10, "query_end": 70, "target_start": 1000, "target_end": 1060, "is_primary": true}
+{"query_id": "rm_local", "target_id": "repctg", "strand": "+", "identity": 100.0, "query_coverage": 75.0, "target_coverage": 1.348314606741573, "query_start": 10, "query_end": 70, "target_start": 3300, "target_end": 3360, "is_primary": false}
+{"query_id": "rm_local", "target_id": "repctg", "strand": "+", "identity": 100.0, "query_coverage": 75.0, "target_coverage": 1.348314606741573, "query_start": 10, "query_end": 70, "target_start": 2150, "target_end": 2210, "is_primary": false}

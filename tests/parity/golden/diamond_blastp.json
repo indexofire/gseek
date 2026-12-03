@@ -1,0 +1,3 @@
+# gseek-fixture: {"tool": "diamond", "version": "2.2.9", "command": "diamond blastp -q query.faa -d refs -o blastp.tsv -f 6 qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore qlen slen gaps"}
+{"query_id": "qA_test", "target_id": "refA", "strand": "+", "identity": 98.9, "query_coverage": 100.3584229390681, "target_coverage": 93.33333333333333, "query_start": 0, "query_end": 279, "target_start": 0, "target_end": 280}
+{"query_id": "qB_test", "target_id": "refB", "strand": "+", "identity": 100.0, "query_coverage": 100.0, "target_coverage": 100.0, "query_start": 0, "query_end": 250, "target_start": 0, "target_end": 250}

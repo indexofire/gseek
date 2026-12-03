@@ -709,3 +709,35 @@ The result document is `gseek.pairwise/1`. Records carry `cigar` and
 `edit_distance` (or `score`) tags, `identity_method` `pairwise_edit` or
 `pairwise_sw`, and the gapped `query_aligned` / `target_aligned` strings, so a
 call can be audited without re-running.
+
+## 15. Parity tooling (`gseek.testing`)
+
+Consumers (gside/gspec/gmlst) and adapter authors check that gseek's records
+still mean what the consumer's legacy code meant. `gseek.testing` makes that
+declarative: golden fixtures carry their provenance, consumer formulas are
+named libraries, and a comparison reports *which field* drifted.
+
+```python
+import json
+from gseek import testing
+
+fields = testing.gside_blast_fields()              # identity=pident, coverage=100*aligned/length
+rows = [json.loads(line) for line in testing.read_fixture("tests/parity/golden/diamond_blastp.json")]
+testing.compare_records(result.records, rows, fields=fields).assert_ok("diamond vs golden")
+
+# capture side: regenerate the golden from records (one JSON row per record)
+testing.write_fixture(path, [json.dumps(r) for r in testing.to_golden(result.records, fields=fields)],
+                      tool="diamond", version="2.2.9", command="diamond blastp ...")
+
+# shadow mode: legacy rows vs gseek records, same libraries
+report = testing.shadow(run_legacy_rows, lambda: gseek.align(...).records, fields=fields)
+```
+
+| Concept | Rule |
+|---|---|
+| Fixture provenance | first line `# gseek-fixture: {"tool","version","command"}`; `read_fixture` strips only that line, `fixture_provenance` returns it |
+| Lineup | records and rows are keyed by `key_fields` (default `query_id`, `target_id`, `query_start`, `target_start`) — attribute names on records, column names on rows, so the two sides cannot disagree; use `("query_id", "reference_id")` for distance records |
+| Tolerance | `FieldSpec.tol` applies to real numbers only; enums compare by value (`Strand.PLUS` equals `"+"`); everything else exact |
+| Report | `ParityReport.ok`, `.matched`, `.missing`, `.unexpected`, `.diffs` (`FieldDiff` names key, field, expected, actual), `.summary()`, `.assert_ok(msg)` raises naming the first drift |
+| Only present fields | a row field that is absent from the row is not checked, so a golden can start with coordinates and grow |
+| Formula libraries | `gside_blast_fields` (pident; `100*aligned/length`), `gside_paf_fields` (`100*nmatch/alen`), `gspec_blast_fields`, `gspec_paf_fields` (`100*(alen-NM)/alen`), `gmlst_blast_fields` (`alen/qlen`), `gmlst_paf_fields` (`100*nmatch/(nmatch+NM)`), `gmlst_kma_fields`, `gmlst_mummer_fields` — the formulas of dev/compatibility.md §5.1, by name |
