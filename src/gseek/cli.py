@@ -135,6 +135,35 @@ def _build_parser() -> argparse.ArgumentParser:
     ispcr_parser.add_argument("--output", "-o", type=Path, default=None)
     ispcr_parser.add_argument("--format", "-f", choices=("table", "json", "tsv"), default="table")
 
+    pairwise_parser = subparsers.add_parser(
+        "pairwise", help="pairwise alignment (global / infix / local), no tool needed"
+    )
+    pairwise_parser.add_argument(
+        "--query",
+        "-q",
+        required=True,
+        help="query sequence, or a single-record FASTA path",
+    )
+    pairwise_parser.add_argument(
+        "--target",
+        "-t",
+        required=True,
+        help="target sequence, or a (multi-record) FASTA path",
+    )
+    pairwise_parser.add_argument(
+        "--mode", "-m", choices=("global", "infix", "local"), default="infix"
+    )
+    pairwise_parser.add_argument(
+        "--max-edits", type=int, default=None, help="edit budget (global / infix)"
+    )
+    pairwise_parser.add_argument("--match", type=int, default=None, help="local match score")
+    pairwise_parser.add_argument("--mismatch", type=int, default=None, help="local mismatch score")
+    pairwise_parser.add_argument("--gap", type=int, default=None, help="local gap score")
+    pairwise_parser.add_argument("--output", "-o", type=Path, default=None)
+    pairwise_parser.add_argument(
+        "--format", "-f", choices=("table", "json", "tsv"), default="table"
+    )
+
     for name, help_text, needs_ref in (
         ("align", "align a query against targets", False),
         ("distance", "compare queries against references", True),
@@ -451,6 +480,102 @@ def _cmd_run(args: argparse.Namespace, *, distance_mode: bool) -> int:
     return 0
 
 
+def _cmd_pairwise(args: argparse.Namespace) -> int:
+    from gseek.pairwise import pairwise_align, pairwise_fasta
+
+    scores = {
+        key: value
+        for key, value in (("match", args.match), ("mismatch", args.mismatch), ("gap", args.gap))
+        if value is not None
+    }
+    if args.mode == "local":
+        scores.setdefault("match", 1)
+    query_is_file, target_is_file = Path(args.query).is_file(), Path(args.target).is_file()
+    if query_is_file or target_is_file:
+        if not target_is_file:
+            raise UsageError("--target must be a FASTA path when --query is a path")
+        query: str | Path = Path(args.query) if query_is_file else args.query
+        results = pairwise_fasta(
+            query, Path(args.target), mode=args.mode, max_edits=args.max_edits, **scores
+        )
+    else:
+        results = (
+            pairwise_align(
+                args.query, args.target, mode=args.mode, max_edits=args.max_edits, **scores
+            ),
+        )
+    documents = [result.to_document() for result in results]
+    rows: list[dict[str, Any]] = []
+    for result in results:
+        for record in result.alignments:
+            rows.append(
+                {
+                    "QUERY": result.query_id,
+                    "TARGET": result.target_id,
+                    "MODE": result.mode,
+                    "Q_START": int(record.query_start or 0) + 1,
+                    "Q_END": int(record.query_end or 0),
+                    "T_START": int(record.target_start or 0) + 1,
+                    "T_END": int(record.target_end or 0),
+                    "EDITS": record.tags.get("edit_distance", "-"),
+                    "IDENTITY": f"{record.identity:.2f}",
+                    "CIGAR": record.tags["cigar"],
+                }
+            )
+    if args.format == "json":
+        payload: Any = (
+            documents[0]
+            if len(documents) == 1
+            else {
+                "schema": documents[0]["schema"],
+                "tool": documents[0]["tool"],
+                "mode": args.mode,
+                "params": documents[0]["params"],
+                "targets": list(documents),
+            }
+        )
+        text = json.dumps(to_jsonable(payload), indent=2, ensure_ascii=False)
+    elif args.format == "tsv":
+        header = [
+            "QUERY",
+            "TARGET",
+            "MODE",
+            "Q_START",
+            "Q_END",
+            "T_START",
+            "T_END",
+            "EDITS",
+            "IDENTITY",
+            "CIGAR",
+        ]
+        lines = ["\t".join(header)]
+        lines.extend("\t".join(str(row[column]) for column in header) for row in rows)
+        text = "\n".join(lines)
+    elif not rows:
+        text = "no alignment"
+    else:
+        text = _render_table(
+            [
+                "QUERY",
+                "TARGET",
+                "MODE",
+                "Q_START",
+                "Q_END",
+                "T_START",
+                "T_END",
+                "EDITS",
+                "IDENTITY",
+                "CIGAR",
+            ],
+            rows,
+        )
+    if args.output is not None:
+        args.output.write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+    return 0
+
+
 def _cmd_ispcr(args: argparse.Namespace) -> int:
     from gseek.ispcr import DEFAULT_MAX_MISMATCHES, ispcr, read_primers
 
@@ -544,6 +669,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _cmd_replay(args)
         if args.command == "ispcr":
             return _cmd_ispcr(args)
+        if args.command == "pairwise":
+            return _cmd_pairwise(args)
         if args.command == "align":
             return _cmd_run(args, distance_mode=False)
         if args.command == "distance":

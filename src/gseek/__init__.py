@@ -92,6 +92,16 @@ from gseek.model import (
     ToolRef,
     build_alignment_stats,
 )
+from gseek.pairwise import (
+    MODES as PAIRWISE_MODES,
+)
+from gseek.pairwise import (
+    PairwiseResult,
+    edit_distance,
+    pairwise_align,
+    pairwise_backend,
+    pairwise_fasta,
+)
 from gseek.provenance import (
     alignment_result_hash,
     canonical_json,
@@ -126,6 +136,7 @@ __all__ = [
     "DISTANCE_SCHEMA",
     "INDEX_SCHEMA",
     "ISPCR_SCHEMA",
+    "PAIRWISE_MODES",
     "PRIMERS_SCHEMA",
     "RUN_SCHEMA",
     "AlignPlan",
@@ -170,6 +181,7 @@ __all__ = [
     "ManifestError",
     "Molecule",
     "OutputKind",
+    "PairwiseResult",
     "ParseContext",
     "ParseError",
     "PlanContext",
@@ -204,6 +216,7 @@ __all__ = [
     "default_cache_root",
     "distance",
     "distance_result_hash",
+    "edit_distance",
     "find",
     "find_backends",
     "get_backend",
@@ -212,6 +225,9 @@ __all__ = [
     "ispcr_backend",
     "ispcr_many",
     "iter_align",
+    "pairwise_align",
+    "pairwise_backend",
+    "pairwise_fasta",
     "positive_pairs",
     "read_manifest",
     "read_primers",

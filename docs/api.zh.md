@@ -631,3 +631,52 @@ assembly.fna  HS55_1  ctg3    1250   1583 334   0       0
 引物表为 TSV（`name`、`forward`、`reverse`，可选 `min_size`、`max_size`、
 `max_mismatches`）或 `gseek.primers/1` JSON。结果文档为 `gseek.ispcr/1`：每个扩增子
 都带产物大小、两个引物位点与各自错配数，无需重跑即可复核。
+
+## 14. 双序列比对
+
+`gseek.pairwise` 是 Edlib 风格的双序列比对器：纯 stdlib 对两条序列做算术（无外部
+工具、无索引、无子进程），用 gseek 自己的 `AlignmentRecord` + CIGAR 词汇回答那个
+能定论等位基因与引物位点的问题——*这两条序列是否相同，究竟在哪里不同*。
+
+```python
+import gseek
+
+gseek.edit_distance("kitten", "sitting")                     # 3
+hit = gseek.pairwise_align("ACGTTGCA", contig, mode="infix", max_edits=1)
+hit.distance                                                   # 最小编辑距离
+hit.alignments[0].target_start, hit.alignments[0].target_end   # 0-based half-open
+hit.alignments[0].tags["cigar"]                                # 如 "4=1X3="
+hit.alignments[0].query_aligned, hit.alignments[0].target_aligned  # 带空位的序列，"-" 填充
+
+for result in gseek.pairwise_fasta("allele.fa", "contigs.fa", mode="infix", max_edits=2):
+    print(result.target_id, result.distance)
+```
+
+```console
+$ gseek pairwise -q ACGTTGCA -t TTTTACGTTGCAGGGG -m infix
+┌───────┬────────┬───────┬─────────┬───────┬─────────┬───────┬───────┬──────────┬───────┐
+│ QUERY │ TARGET │ MODE  │ Q_START │ Q_END │ T_START │ T_END │ EDITS │ IDENTITY │ CIGAR │
+├───────┼────────┼───────┼─────────┼───────┼─────────┼───────┼───────┼──────────┼───────┤
+│ query │ target │ infix │ 1       │ 8     │ 5       │ 12    │ 0     │ 100.00   │ 8=    │
+└───────┴────────┴───────┴─────────┴───────┴─────────┴───────┴───────┴──────────┴───────┘
+```
+
+| 模式 | 含义 | 报告内容 |
+|---|---|---|
+| `global` | Needleman-Wunsch，单位代价编辑：两条序列端到端，末端空位计分 | 一条比对；`distance` 为 Levenshtein 距离 |
+| `infix` | 半全局（Edlib `SHW`）：query 完整比对，target 中其前后的空位免费——"这段引物或等位基因位于何处" | `max_edits` 内每个不重叠位点（`max_edits` 为 `None` 时只取最佳距离的位点） |
+| `local` | Smith-Waterman，`match` / `mismatch` / `gap` 计分（默认 `1` / `-1` / `-2`，线性空位） | 单一最佳得分子串对；`score` 为 SW 得分（无比对时为 `0`） |
+
+| 概念 | 规则 |
+|---|---|
+| 距离 | Myers 位向量算法（Python 整数作位向量，任意模式长度）；CIGAR 来自回溯 DP——`global` 限制在 `2 × 距离 + 1` 条对角线的带内，`infix` 在每个命中后方 `len(query) + 编辑数` 的窗口上运行 |
+| 坐标 | 正向链 0-based half-open；`global` 覆盖两条序列全长，`infix` 始终完整覆盖 query |
+| CIGAR | SAM 约定，以 target 为参考：`=` 匹配，`X` 错配，`I` query 多出的碱基，`D` target 多出的碱基 |
+| 空位位置 | 重复区内左对齐（首条最优路径优先对角线），与 GA4GH 规范化约定一致 |
+| 字母表 | 大写后逐字符比较；不做 IUPAC 展开（`N` 永不匹配）——蛋白序列同样适用 |
+| 上限 | `local` 构建完整矩阵，超过 1600 万单元格即拒绝（`--mode local` 的实用上限约为 4 kb × 4 kb）；`infix` 每个 target 最多保留 4096 个候选终点 |
+| 性能（纯 Python） | `edit_distance` 10 kb × 10 kb 约 65 ms；`infix` 20 bp 在 1 Mb contig 中约 0.5 s；`global` 5 kb × 5 kb 少量编辑约 55 ms；`local` 2 kb × 2 kb 约 0.6 s。`pairwise_backend()` 返回 `python` 或 `rust` |
+
+结果文档为 `gseek.pairwise/1`。记录带 `cigar` 与 `edit_distance`（或 `score`）标签、
+`identity_method` 为 `pairwise_edit` 或 `pairwise_sw`，以及带空位的 `query_aligned` /
+`target_aligned` 字符串，无需重跑即可复核。

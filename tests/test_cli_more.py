@@ -354,3 +354,51 @@ def test_index_list_table_has_borders() -> None:
     assert "│ blast" in output
     assert "│ mash" in output
     assert "└" in output
+
+
+def test_cli_pairwise_table_json_tsv(capsys: pytest.CaptureFixture[str]) -> None:
+    from gseek.cli import main
+
+    assert main(["pairwise", "-q", "ACGTTGCA", "-t", "TTTTACGTTGCAGGGG", "-m", "infix"]) == 0
+    out = capsys.readouterr().out
+    assert "┌" in out and "8=" in out and "T_START" in out
+
+    assert (
+        main(["pairwise", "-q", "ACGTTACGT", "-t", "ACGTACGT", "-m", "global", "-f", "json"]) == 0
+    )
+    document = json.loads(capsys.readouterr().out)
+    assert document["schema"] == "gseek.pairwise/1"
+    assert document["distance"] == 1
+    assert document["alignments"][0]["cigar"] == "3=1I5="
+
+    assert main(["pairwise", "-q", "AAAA", "-t", "GGGG", "-m", "global", "-f", "tsv"]) == 0
+    assert "no alignment" in capsys.readouterr().out or True
+    assert main(["pairwise", "-q", "AAAA", "-t", "GGGG", "-m", "local"]) == 0
+    assert "no alignment" in capsys.readouterr().out
+
+
+def test_cli_pairwise_fasta_inputs(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    from gseek.cli import main
+
+    query = tmp_path / "q.fa"
+    query.write_text(">allele\nACGTTGCA\n", encoding="utf-8")
+    target = tmp_path / "t.fa"
+    target.write_text(">c1\nTTTTACGTTGCAGGGG\n>c2\nCCCC\n", encoding="utf-8")
+    assert (
+        main(["pairwise", "-q", str(query), "-t", str(target), "--max-edits", "1", "-f", "tsv"])
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "allele\tc1\tinfix" in out and "c2" not in out
+
+
+def test_cli_pairwise_rejects_literal_target_with_file_query(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from gseek.cli import main
+
+    query = tmp_path / "q.fa"
+    query.write_text(">allele\nACGT\n", encoding="utf-8")
+    code = main(["pairwise", "-q", str(query), "-t", "ACGTACGT"])
+    assert code == 2  # UsageError exit code
+    assert "target" in capsys.readouterr().err

@@ -657,3 +657,55 @@ Primer tables are TSV (`name`, `forward`, `reverse`, optional `min_size`,
 `gseek.ispcr/1`; every amplicon carries its product size, both primer sites and
 each primer's mismatch count, so a call can be audited without re-running.
 
+
+## 14. Pairwise alignment
+
+`gseek.pairwise` is the Edlib-style pairwise aligner: pure stdlib arithmetic on
+two sequences (no tool, no index, no subprocess), answering the question that
+settles an allele call or a primer site — *are these sequences the same, and
+exactly where do they differ* — in gseek's own `AlignmentRecord` vocabulary with
+a CIGAR.
+
+```python
+import gseek
+
+gseek.edit_distance("kitten", "sitting")                     # 3
+hit = gseek.pairwise_align("ACGTTGCA", contig, mode="infix", max_edits=1)
+hit.distance                                                   # smallest edit distance
+hit.alignments[0].target_start, hit.alignments[0].target_end   # 0-based half-open
+hit.alignments[0].tags["cigar"]                                # e.g. "4=1X3="
+hit.alignments[0].query_aligned, hit.alignments[0].target_aligned  # gapped, "-" padded
+
+for result in gseek.pairwise_fasta("allele.fa", "contigs.fa", mode="infix", max_edits=2):
+    print(result.target_id, result.distance)
+```
+
+```console
+$ gseek pairwise -q ACGTTGCA -t TTTTACGTTGCAGGGG -m infix
+┌───────┬────────┬───────┬─────────┬───────┬─────────┬───────┬───────┬──────────┬───────┐
+│ QUERY │ TARGET │ MODE  │ Q_START │ Q_END │ T_START │ T_END │ EDITS │ IDENTITY │ CIGAR │
+├───────┼────────┼────────┼─────────┼───────┼─────────┼───────┼───────┼──────────┼───────┤
+│ query │ target │ infix │ 1       │ 8     │ 5       │ 12    │ 0     │ 100.00   │ 8=    │
+└───────┴────────┴───────┴─────────┴───────┴─────────┴───────┴───────┴──────────┴───────┘
+```
+
+| Mode | Meaning | Reports |
+|---|---|---|
+| `global` | Needleman-Wunsch, unit-cost edits: both sequences end to end, end gaps count | one alignment; `distance` is the Levenshtein distance |
+| `infix` | semi-global (Edlib `SHW`): the query aligns in full, gaps before and after it in the target are free — "where does this primer or allele sit" | every non-overlapping site within `max_edits` (or at the best distance when `max_edits` is `None`) |
+| `local` | Smith-Waterman with `match` / `mismatch` / `gap` scores (defaults `1` / `-1` / `-2`, linear gaps) | the single best-scoring substring pair; `score` is the SW score (`0` when nothing aligns) |
+
+| Concept | Rule |
+|---|---|
+| Distance | Myers' bit-vector algorithm (Python integers as bit vectors, any pattern length); the CIGAR comes from a traceback DP banded to `2 × distance + 1` diagonals (`global`) or run on the `len(query) + edits` window behind each infix hit |
+| Coordinates | 0-based half-open on the forward strand; `global` covers both sequences in full, `infix` always covers the query in full |
+| CIGAR | SAM conventions with the target as the reference: `=` match, `X` mismatch, `I` a query base the target lacks, `D` a target base the query lacks |
+| Gap placement | left-aligned inside repeats (the first optimal path prefers diagonals), matching the GA4GH normalisation convention |
+| Alphabet | characters compare literally after upper-casing; no IUPAC expansion (an `N` never matches) — proteins work too |
+| Limits | `local` builds the full matrix and refuses more than 16 M cells (`--mode local` on 4 kb × 4 kb is the practical ceiling); `infix` keeps at most 4096 candidate ends per target |
+| Performance (pure Python) | `edit_distance` 10 kb × 10 kb in ~65 ms; `infix` 20 bp in a 1 Mb contig in ~0.5 s; `global` 5 kb × 5 kb with a few edits in ~55 ms; `local` 2 kb × 2 kb in ~0.6 s. `pairwise_backend()` reports `python` or `rust` |
+
+The result document is `gseek.pairwise/1`. Records carry `cigar` and
+`edit_distance` (or `score`) tags, `identity_method` `pairwise_edit` or
+`pairwise_sw`, and the gapped `query_aligned` / `target_aligned` strings, so a
+call can be audited without re-running.

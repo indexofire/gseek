@@ -7,6 +7,20 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Pairwise alignment (`gseek.pairwise`)** — an Edlib-style aligner with no
+  external tool: `edit_distance` (Myers' bit-vector, any pattern length),
+  `pairwise_align` in three modes — `global` (Needleman-Wunsch, unit-cost
+  edits), `infix` (semi-global: the query in full inside the target, every
+  non-overlapping site within `max_edits`), `local` (Smith-Waterman with
+  `match`/`mismatch`/`gap` scores) — and `pairwise_fasta` for one query against
+  every record of a FASTA. Results are `AlignmentRecord`s with a CIGAR
+  (SAM conventions, gaps left-aligned inside repeats), gapped
+  `query_aligned`/`target_aligned`, and `edit_distance`/`score` tags under the
+  new `gseek.pairwise/1` document. CIGARs come from a traceback DP banded to
+  the edit distance; `gseek pairwise` CLI with `table|json|tsv` output;
+  `pairwise_backend()` reports `python` or `rust`.
+
+### Added
 - Docs: `SECURITY_MODEL.md`, the threat model (trust boundaries, components,
   entry points, assets, attacker profiles, existing controls, open questions),
   linked from `README.md` and `README.zh.md`.
