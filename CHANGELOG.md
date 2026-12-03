@@ -21,6 +21,16 @@ All notable changes to this project are documented here. The format follows
   golden files for diamond (blastp/blastx), bowtie2 (unpaired, local `-k 5`)
   and fastani live under `tests/parity/golden/`.
 
+### Security
+- **`ispcr` primer limits**: `PrimerPair` (and so `read_primers`) rejects
+  primers longer than 100 nt (`MAX_PRIMER_LENGTH`) or with fewer than half
+  A/C/G/T bases, and caps `max_mismatches` at a quarter of the shorter primer
+  (minimum 2) and `max_edits` at that and 5 (`MAX_PRIMER_EDITS`); `ispcr`
+  checks run-wide budgets before scanning. A crafted primer table (e.g. a
+  100,000 nt or all-`N` primer) could otherwise stall a scan for hours.
+- The gapped pass verifies each candidate with one banded, early-abandoning
+  edit-distance matrix instead of one full matrix per span (same results).
+
 ## [0.10.6] - 2026-12-04
 
 ### Added

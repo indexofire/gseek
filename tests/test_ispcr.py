@@ -328,3 +328,48 @@ def test_empty_primer_list_is_a_usage_error(tmp_path: Path) -> None:
 def test_amplicon_type_declares_its_fields() -> None:
     fields = set(Amplicon.__dataclass_fields__)
     assert {"pair", "contig", "start", "end", "size", "forward_mismatches"} <= fields
+
+
+def test_read_primers_rejects_an_overlong_primer(tmp_path: Path) -> None:
+    """A primer longer than MAX_PRIMER_LENGTH would make every scan genome x primer."""
+    path = _write(tmp_path / "long.tsv", f"name\tforward\treverse\np\t{'ACGT' * 250}\t{REV}\n")
+    with pytest.raises(UsageError, match="longer than"):
+        read_primers(path)
+    assert PrimerPair("p", "ACGT" * 25, REV).forward == "ACGT" * 25
+
+
+def test_read_primers_rejects_an_all_degenerate_primer(tmp_path: Path) -> None:
+    """No exact seed exists in an all-N primer, which forces a full-genome scan."""
+    document = {
+        "schema": PRIMERS_SCHEMA,
+        "primers": [{"name": "p", "forward": "N" * 20, "reverse": REV}],
+    }
+    path = _write(tmp_path / "degenerate.json", json.dumps(document))
+    with pytest.raises(UsageError, match="non-degenerate"):
+        read_primers(path)
+    with pytest.raises(UsageError, match="non-degenerate"):
+        PrimerPair("p", FWD, "NNNNNNNNNNNACGTACGT")
+    assert PrimerPair("p", "NNNNNNNNNNACGTACGTAC", REV).forward.startswith("N")
+
+
+def test_mismatch_and_edit_budgets_are_capped_by_primer_length(tmp_path: Path) -> None:
+    with pytest.raises(UsageError, match="max_mismatches"):
+        PrimerPair("p", FWD, REV, max_mismatches=6)
+    with pytest.raises(UsageError, match="max_edits"):
+        PrimerPair("p", FWD, REV, max_edits=6)
+    with pytest.raises(UsageError, match="max_edits"):
+        PrimerPair("p", "ACGT" * 25, "ACGT" * 25, max_edits=6)
+    assert PrimerPair("p", FWD, REV, max_mismatches=5, max_edits=5).max_edits == 5
+    path = _write(
+        tmp_path / "budget.tsv", f"name\tforward\treverse\tmax_mismatches\np\t{FWD}\t{REV}\t20\n"
+    )
+    with pytest.raises(UsageError, match="max_mismatches"):
+        read_primers(path)
+
+
+def test_run_budgets_are_capped_before_scanning(tmp_path: Path) -> None:
+    pair = PrimerPair("p", FWD, REV, min_size=100, max_size=300)
+    with pytest.raises(UsageError, match="max_mismatches"):
+        ispcr(tmp_path / "missing.fna", [pair], max_mismatches=50)
+    with pytest.raises(UsageError, match="max_edits"):
+        ispcr(tmp_path / "missing.fna", [pair], max_edits=50)
