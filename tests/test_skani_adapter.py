@@ -230,3 +230,30 @@ def test_plan_distance_with_external_database_directory(tmp_path: Path) -> None:
     assert argv[:4] == ("skani", "search", "-d", str(database.resolve()))
     assert argv[argv.index("-t") + 1] == "2"
     assert argv[-1] == str(_query(tmp_path))
+
+
+def test_plan_index_accepts_distance_only_params(tmp_path: Path) -> None:
+    """``plan_index`` sees the whole parameter set, also on a cold cache.
+
+    Rejecting distance-only keys here made the first run against a FASTA
+    reference fail while a rerun with the cached sketch database succeeded.
+    """
+    index_dir = tmp_path / "index"
+    plan = SkaniAdapter().plan_index(
+        IndexRequest(
+            target=(_targets(tmp_path),),
+            params={"min_af": 10, "num_results": 5, "detailed": True, "compression_factor": 200},
+        ),
+        PlanContext(workspace=index_dir, index_dir=index_dir),
+    )
+    assert plan is not None
+    assert plan.commands[0].argv[:2] == ("skani", "sketch")
+    assert plan.params == {"compression_factor": 200}
+
+
+def test_plan_index_still_rejects_unknown_params(tmp_path: Path) -> None:
+    with pytest.raises(UnsupportedFeatureError, match="unsupported skani parameters"):
+        SkaniAdapter().plan_index(
+            IndexRequest(target=(_targets(tmp_path),), params={"min_af_percent": 10}),
+            PlanContext(workspace=tmp_path),
+        )
