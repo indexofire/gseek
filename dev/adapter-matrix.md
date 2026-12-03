@@ -93,6 +93,7 @@ reference 文件的 basename 唯一性：撞名（如 `dir1/alleles.fa` 与 `dir
 | `mummer` | `nucmer` + `show-coords` | FASTA | coords | 无 | 否 | 是 | 有限 | 有 | 需处理 delta |
 | `kma` | `kma` | FASTA / FASTQ | `.res` | target | 是 | 否（文件） | 是 | 无 | 模板级结果 |
 | `bwa` | `bwa mem` | FASTA / FASTQ | SAM | target | 是 | 是 | 是 | 有 | 需要 SAM 解析器 |
+| `bowtie2` | `bowtie2 -x` + `bowtie2-build` | FASTA / FASTQ | SAM | target（`.bt2` ×6） | 否 | 是（原生双端 `-1/-2`） | 是 | 有 | 复用 bwa 的共享 SAM 解析器；`AS:i:0` 是满分（非正分制）；`-k` 才输出二次比对 |
 | `fastani` | `fastANI --ql x --rl` | FASTA / FASTQ | 5 列 TSV | 无（alignment-free） | 否 | 否 | 是 | 无 | 只报 ≥80% ANI 的配对；`-o` 必需；ID 取 basename |
 | `diamond` | `diamond blastp` / `blastx` | FASTA（蛋白或 DNA） | outfmt 6 | target（蛋白库） | 否 | 是（蛋白+DNA） | 是 | 有 | BLAST 兼容列 + `gaps`；`-f 6` 列名须为独立令牌 |
 | `minhash` | `mash` / `sourmash` | FASTA / FASTQ | 距离表 / CSV | sketch | 否 | 是 | 是 | 无 | 两组距离语义 |

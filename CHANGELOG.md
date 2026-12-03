@@ -7,6 +7,19 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **`bowtie2` backend** (Bowtie 2 >= 2.3): the classic BWA-MEM counterpart.
+  `bowtie2-build` index (six `.bt2` artifacts, content-only key), `bowtie2
+  -x` with `-U` or native paired `-1/-2`, `--no-unal`, and params `preset`
+  (the eight sensitivity presets; `*-local` switch to local alignment),
+  `secondary="all"` (+ optional `max_hits`, which emits `-k`, the only way
+  Bowtie 2 reports secondary alignments) and `score_min`. Records come from
+  gseek's shared SAM parser with Bowtie 2's extra `XM`/`XO`/`XG`/`YS`/`YT`
+  tags carried; `AS:i:0` is a perfect end-to-end match (Bowtie 2 scores are
+  non-positive), so identity stays `NM`-based and comparable with BWA.
+- **Shared SAM parser** (`gseek.adapters.base.parse_sam_alignments`): the
+  FLAG/CIGAR/clip-coordinate/identity logic moved out of the BWA adapter so
+  BWA and Bowtie 2 normalize through one implementation (BWA behaviour is
+  unchanged); adapters pass their carried tag set.
 - **`fastani` backend** (FastANI >= 1.3): whole-genome ANI, the reference
   implementation other ANI tools approximate. Alignment-free with no index;
   one query/reference uses `-q`/`-r`, several use `--ql`/`--rl` list files,

@@ -31,6 +31,7 @@ def test_builtin_backends_are_registered() -> None:
         "sylph",
         "diamond",
         "fastani",
+        "bowtie2",
     }
 
     assert gseek.get_backend("blastn").spec.name == "blast"
@@ -42,12 +43,12 @@ def test_capability_routing() -> None:
     fasta_alignment = {
         spec.name for spec in gseek.find(input=InputKind.FASTA, output=OutputKind.ALIGNMENT)
     }
-    assert fasta_alignment == {"blast", "minimap2", "kma", "mummer", "bwa", "diamond"}
+    assert fasta_alignment == {"blast", "minimap2", "kma", "mummer", "bwa", "diamond", "bowtie2"}
 
     fastq_alignment = {
         spec.name for spec in gseek.find(input=InputKind.FASTQ, output=OutputKind.ALIGNMENT)
     }
-    assert fastq_alignment == {"kma", "minimap2", "bwa"}
+    assert fastq_alignment == {"kma", "minimap2", "bwa", "bowtie2"}
 
     paired = {
         spec.name
@@ -57,7 +58,7 @@ def test_capability_routing() -> None:
             paired=True,
         )
     }
-    assert paired == {"kma", "minimap2", "bwa"}
+    assert paired == {"kma", "minimap2", "bwa", "bowtie2"}
 
     protein_alignment = {
         spec.name
@@ -96,6 +97,7 @@ def test_cli_lists_builtin_backends(capsys) -> None:
         "sylph",
         "diamond",
         "fastani",
+        "bowtie2",
     }
     assert all(item["family"] for item in payload)
 

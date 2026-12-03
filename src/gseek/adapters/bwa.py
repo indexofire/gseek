@@ -13,13 +13,13 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import float_or_none, parse_cigar, parse_sam_tags
+from gseek.adapters.base import parse_sam_alignments
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement
-from gseek.errors import ParseError, UnsupportedFeatureError
+from gseek.errors import UnsupportedFeatureError
 from gseek.execution import CommandPlan
 from gseek.io import merge_fasta
 from gseek.model import AlignmentRecord, IndexRef
-from gseek.types import IndexScope, InputKind, JsonValue, OutputKind, Strand
+from gseek.types import IndexScope, InputKind, JsonValue, OutputKind
 
 _INDEX_ARTIFACTS = (
     "targets.amb",
@@ -226,145 +226,8 @@ class BwaAdapter(BaseAdapter):
         ctx: ParseContext,
         stream: Iterable[str] | None = None,
     ) -> Iterator[AlignmentRecord]:
-        if not isinstance(ctx.request, AlignRequest):  # pragma: no cover
-            raise ParseError("alignment parser received a non-alignment request")
         secondary_mode = str(ctx.request.params.get("secondary", "no")).lower()
-        target_filter = ctx.request.target_filter
-        target_lengths: dict[str, int] = {}
-
-        for line_number, line in _sam_lines(ctx, stream):
-            if line.startswith("@"):
-                _record_sq_header(line, target_lengths)
-                continue
-            fields = line.split("\t")
-            if len(fields) < 11:
-                raise ParseError(
-                    f"expected >= 11 SAM fields, got {len(fields)}",
-                    line_number=line_number,
-                    raw_line=line,
-                )
-            try:
-                flag = int(fields[1])
-            except ValueError as exc:
-                raise ParseError(
-                    f"invalid SAM FLAG: {exc}",
-                    line_number=line_number,
-                    raw_line=line,
-                ) from exc
-            if flag & 0x4:
-                continue
-            target_id = fields[2]
-            if target_id == "*":
-                continue
-            # Filter before the expensive CIGAR/tags work: secondary rows and
-            # filtered targets would be discarded right after parsing anyway.
-            if secondary_mode == "no" and (flag & 0x100):
-                continue
-            if target_filter is not None and target_id not in target_filter:
-                continue
-            try:
-                pos = int(fields[3])
-                mapq = int(fields[4])
-            except ValueError as exc:
-                raise ParseError(
-                    f"invalid SAM POS/MAPQ: {exc}",
-                    line_number=line_number,
-                    raw_line=line,
-                ) from exc
-            cigar = fields[5]
-            if cigar == "*":
-                raise ParseError(
-                    "mapped SAM row has no CIGAR",
-                    line_number=line_number,
-                    raw_line=line,
-                )
-            try:
-                stats = parse_cigar(cigar)
-            except ParseError as exc:
-                raise ParseError(
-                    f"invalid SAM CIGAR: {exc}",
-                    line_number=line_number,
-                    raw_line=line,
-                ) from exc
-
-            seq = fields[9]
-            hard_clipped = stats.leading_hard_clip + stats.trailing_hard_clip
-            query_length = len(seq) + hard_clipped if seq != "*" else None
-            tags = parse_sam_tags(fields[11:])
-            is_primary = not bool(flag & 0x100)
-            is_supplementary = bool(flag & 0x800)
-
-            strand = Strand.MINUS if flag & 0x10 else Strand.PLUS
-            query_start: int | None = None
-            query_end: int | None = None
-            if query_length is not None:
-                # Hard clips drop bases from SEQ: coordinates must be offset
-                # back into the original read's coordinate system.
-                if strand is Strand.MINUS:
-                    query_start = stats.trailing_hard_clip + stats.trailing_soft_clip
-                    query_end = query_length - (stats.leading_soft_clip + stats.leading_hard_clip)
-                else:
-                    query_start = stats.leading_hard_clip + stats.leading_soft_clip
-                    query_end = query_length - (stats.trailing_soft_clip + stats.trailing_hard_clip)
-                query_start = max(0, min(query_start, query_length))
-                query_end = max(query_start, min(query_end, query_length))
-
-            target_start = pos - 1 if pos > 0 else None
-            target_end = (
-                target_start + stats.reference_consumed if target_start is not None else None
-            )
-            identity = _identity_from_nm(stats.aligned_columns, tags.get("NM"))
-            score = float_or_none(tags.get("AS"))
-            record_tags = {"identity_method": "sam_nm"}
-            for key in ("NM", "AS", "XS", "MD", "SA", "RG"):
-                if key in tags:
-                    record_tags[key] = tags[key]
-            yield AlignmentRecord(
-                query_id=fields[0],
-                target_id=target_id,
-                query_length=query_length,
-                target_length=target_lengths.get(target_id),
-                query_start=query_start,
-                query_end=query_end,
-                target_start=target_start,
-                target_end=target_end,
-                strand=strand,
-                identity=identity,
-                aligned_length=stats.aligned_columns,
-                matches=stats.matches or None,
-                gap_count=stats.gap_count,
-                gap_openings=stats.gap_openings,
-                mapq=mapq,
-                score=score,
-                is_primary=is_primary,
-                is_supplementary=is_supplementary,
-                tags=record_tags,
-            )
-
-
-def _record_sq_header(line: str, target_lengths: dict[str, int]) -> None:
-    if not line.startswith("@SQ\t"):
-        return
-    fields = line.split("\t")
-    name = next((field[3:] for field in fields if field.startswith("SN:")), None)
-    length_raw = next((field[3:] for field in fields if field.startswith("LN:")), None)
-    if name is None or length_raw is None:
-        return
-    try:
-        target_lengths[name] = int(length_raw)
-    except ValueError:
-        return
-
-
-def _identity_from_nm(aligned_columns: int, nm_raw: str | None) -> float | None:
-    if aligned_columns <= 0 or nm_raw is None:
-        return None
-    try:
-        edits = int(nm_raw)
-    except ValueError:
-        return None
-    matches = max(0, aligned_columns - edits)
-    return 100.0 * matches / aligned_columns
+        yield from parse_sam_alignments(ctx, stream, secondary_mode=secondary_mode)
 
 
 def _validate_index_params(params: Mapping[str, JsonValue]) -> None:
@@ -384,26 +247,6 @@ def _validate_align_params(params: Mapping[str, JsonValue]) -> dict[str, JsonVal
             context={"params": ", ".join(sorted(unknown))},
         )
     return {str(key): value for key, value in params.items()}
-
-
-def _sam_lines(
-    ctx: ParseContext,
-    stream: Iterable[str] | None,
-) -> Iterator[tuple[int, str]]:
-    if stream is not None:
-        for line_number, raw in enumerate(stream, start=1):
-            line = raw.rstrip("\r\n")
-            if not line.strip():
-                continue
-            yield line_number, line
-        return
-    for path in ctx.plan.result_files:
-        with path.open(encoding="utf-8", errors="replace") as handle:
-            for line_number, raw in enumerate(handle, start=1):
-                line = raw.rstrip("\r\n")
-                if not line.strip():
-                    continue
-                yield line_number, line
 
 
 ADAPTER = BwaAdapter
