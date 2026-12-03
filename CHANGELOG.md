@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- Numeric and enumerated adapter params are type- and range-checked before
+  planning (`NumericParam` / `check_numeric_params` / `check_pattern_param`
+  in `gseek.adapters.base`), so an option-like value such as
+  `"--no-self-hits"` raises `UnsupportedFeatureError` instead of reaching the
+  tool's argv: DIAMOND `evalue`/`max_targets`/`min_identity`/`query_cover`;
+  BLAST `evalue`/`max_targets`/`min_identity`/`culling_limit`/`max_hsps`/
+  `qcov_hsp_perc`/`word_size`/`strand`/`dust`/`seg`; BWA/BWA-MEM2 value
+  params, `algorithm`, `block_size`, `x`, and `H` (must start with `@`; a
+  bare path would make bwa read that file into the header); Bowtie 2
+  `score_min`; MUMmer `min_cluster`/`min_match`; mash
+  `k`/`sketch_size`/`seed`/`max_distance`; sourmash
+  `k`/`scaled`/`threshold`/`threshold_bp`/`num_results`. Values must be real
+  JSON numbers (`--param k=21`, not `k="21"`).
+
 ### Added
 - **`gseek.testing`**: parity and golden-fixture tooling for consumers and
   adapter authors. Golden fixtures carry a provenance header

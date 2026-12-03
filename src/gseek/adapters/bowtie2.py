@@ -12,6 +12,7 @@ in its score scale — ``AS:i:0`` is a *perfect* end-to-end match because Bowtie
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator, Mapping
 
 from gseek.adapter import (
@@ -23,7 +24,7 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import SAM_CARRIED_TAGS, parse_sam_alignments
+from gseek.adapters.base import SAM_CARRIED_TAGS, check_pattern_param, parse_sam_alignments
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement
 from gseek.errors import UnsupportedFeatureError
 from gseek.execution import CommandPlan
@@ -58,6 +59,9 @@ _ALLOWED_PARAMS = frozenset(
 #: Bowtie 2 only emits secondary alignments under ``-k``; this is the default
 #: report cap when the caller asks for ``secondary="all"``.
 _DEFAULT_MAX_HITS = 5
+#: ``--score-min`` is a function ``F,B,A`` (F in constant/linear/sqrt/log).
+_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)"
+_SCORE_MIN_RE = re.compile(rf"[CLSG],{_NUMBER},{_NUMBER}")
 _CARRIED_TAGS: tuple[str, ...] = (*SAM_CARRIED_TAGS, "XM", "XO", "XG", "YS", "YT")
 _VERSION_HINT = "install Bowtie 2 (conda-forge/bioconda package `bowtie2`)"
 #: Both binaries print "<binary>[-s|-v<bits>] version X.Y.Z" on the first line
@@ -217,4 +221,11 @@ def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
             f"max_hits must be a positive integer, got {max_hits!r}",
             context={"max_hits": str(max_hits)},
         )
+    check_pattern_param(
+        params,
+        "score_min",
+        _SCORE_MIN_RE,
+        backend="bowtie2",
+        expected="a function 'F,B,A' with F in C/L/S/G (e.g. 'L,0,-0.6')",
+    )
     return {str(key): value for key, value in params.items()}

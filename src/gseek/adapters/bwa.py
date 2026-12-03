@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator, Mapping
 
 from gseek.adapter import (
@@ -13,7 +14,12 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import parse_sam_alignments
+from gseek.adapters.base import (
+    NumericParam,
+    check_numeric_params,
+    check_pattern_param,
+    parse_sam_alignments,
+)
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement
 from gseek.errors import UnsupportedFeatureError
 from gseek.execution import CommandPlan
@@ -84,6 +90,29 @@ _VALUE_PARAMS = {
     "batch_bases": "-K",
     "verbosity": "-v",
 }
+_INDEX_ALGORITHM_RE = re.compile(r"is|rb2|bwtsw")
+_BLOCK_SIZE = {"block_size": NumericParam(integer=True, minimum=1, nullable=True)}
+_NUMERIC_PARAMS = {
+    **_BLOCK_SIZE,
+    "min_score": NumericParam(integer=True, minimum=0, nullable=True),
+    "k": NumericParam(integer=True, minimum=1, nullable=True),
+    "w": NumericParam(integer=True, minimum=0, nullable=True),
+    "A": NumericParam(integer=True, minimum=0, nullable=True),
+    "B": NumericParam(integer=True, minimum=0, nullable=True),
+    "c": NumericParam(integer=True, minimum=0, nullable=True),
+    "D": NumericParam(minimum=0, nullable=True),
+    "W": NumericParam(integer=True, minimum=0, nullable=True),
+    "m": NumericParam(integer=True, minimum=0, nullable=True),
+    "batch_bases": NumericParam(integer=True, minimum=1, nullable=True),
+    "verbosity": NumericParam(integer=True, minimum=0, nullable=True),
+}
+#: ``-O``/``-E``/``-L`` take ``INT`` or ``INT,INT`` (deletion,insertion / 5',3').
+_PAIR_PARAMS = ("O", "E", "L")
+_PAIR_RE = re.compile(r"\d+(?:,\d+)?")
+_PAIR_INT = NumericParam(integer=True, minimum=0)
+_PRESET_RE = re.compile(r"pacbio|ont2d|intractg")
+#: ``-H`` inserts a literal header line; without the ``@`` it reads a file.
+_HEADER_RE = re.compile(r"@[^\x00-\x08\x0a-\x1f\x7f]+")
 
 
 class BwaAdapter(BaseAdapter):
@@ -241,6 +270,14 @@ def _validate_index_params(params: Mapping[str, JsonValue]) -> None:
             f"unsupported BWA index parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
+    check_numeric_params(params, _BLOCK_SIZE, backend="BWA")
+    check_pattern_param(
+        params,
+        "algorithm",
+        _INDEX_ALGORITHM_RE,
+        backend="BWA",
+        expected="an index algorithm ('is', 'rb2' or 'bwtsw')",
+    )
 
 
 def _validate_align_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
@@ -250,6 +287,18 @@ def _validate_align_params(params: Mapping[str, JsonValue]) -> dict[str, JsonVal
             f"unsupported BWA parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
+    check_numeric_params(params, _NUMERIC_PARAMS, backend="BWA")
+    for name in _PAIR_PARAMS:
+        if isinstance(params.get(name), int):
+            check_numeric_params(params, {name: _PAIR_INT}, backend="BWA")
+        else:
+            check_pattern_param(params, name, _PAIR_RE, backend="BWA", expected="INT or 'INT,INT'")
+    check_pattern_param(
+        params, "x", _PRESET_RE, backend="BWA", expected="'pacbio', 'ont2d' or 'intractg'"
+    )
+    check_pattern_param(
+        params, "H", _HEADER_RE, backend="BWA", expected="a SAM header line starting with '@'"
+    )
     return {str(key): value for key, value in params.items()}
 
 
