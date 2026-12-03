@@ -36,8 +36,8 @@ def test_bowtie2_unpaired_end_to_end(work: Path) -> None:
     mm = next(r for r in result.records if r.query_id == "r_mm")
     assert mm.identity == pytest.approx(99.0) and mm.tags["XM"] == "1"
     assert mm.target_length == 3000
-    assert replay(str(work / "unpaired.json"), check=True).matches
-    assert verify(str(work / "unpaired.json")) == ()
+    assert replay(str(work / "unpaired.json"), check=True, strict_paths=False).matches
+    assert verify(str(work / "unpaired.json"), strict_paths=False) == ()
 
 
 def test_bowtie2_paired(work: Path) -> None:

@@ -72,8 +72,9 @@ def _build_parser() -> argparse.ArgumentParser:
     manifest_verify.add_argument("--base-dir", "-d", type=Path, default=None)
     manifest_verify.add_argument(
         "--strict-paths",
-        action="store_true",
-        help="require every resolved path to stay inside --base-dir",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="require every resolved path to stay inside --base-dir (default: on)",
     )
     manifest_verify.add_argument("--json", action="store_true")
 
@@ -83,8 +84,9 @@ def _build_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument("--base-dir", type=Path, default=None)
     verify_parser.add_argument(
         "--strict-paths",
-        action="store_true",
-        help="require every resolved path to stay inside --base-dir",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="require every resolved path to stay inside --base-dir (default: on)",
     )
     verify_parser.add_argument("--json", action="store_true")
 
@@ -93,8 +95,9 @@ def _build_parser() -> argparse.ArgumentParser:
     replay_parser.add_argument("--base-dir", type=Path, default=None)
     replay_parser.add_argument(
         "--strict-paths",
-        action="store_true",
-        help="require every resolved path to stay inside --base-dir",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="require every resolved path to stay inside --base-dir (default: on)",
     )
     replay_parser.add_argument(
         "--check",

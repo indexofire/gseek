@@ -551,14 +551,17 @@ def verify_manifest(
     *,
     base_dir: Path | None = None,
     prefetched: Mapping[str, tuple[int, str]] | None = None,
-    strict_paths: bool = False,
+    strict_paths: bool = True,
 ) -> tuple[Issue, ...]:
     """Check that recorded files still match their size and SHA-256.
 
     Tool versions are not re-probed here because that requires a resolver; the
-    CLI's ``verify`` command can add that check later. ``strict_paths`` confines
-    every recorded path (after resolving symlinks) to ``base_dir`` (or the
-    current directory when ``base_dir`` is omitted).
+    CLI's ``verify`` command can add that check later. ``strict_paths`` (the
+    default) confines every recorded path (after resolving symlinks) to
+    ``base_dir`` (or the current directory when ``base_dir`` is omitted). A
+    path outside it yields only a ``*_PATH_OUTSIDE_BASE`` issue and is never
+    opened, so an untrusted manifest cannot probe the existence, size, or hash
+    of arbitrary files. Pass ``strict_paths=False`` only for trusted manifests.
 
     ``prefetched`` maps a resolved path to a freshly computed ``(size,
     sha256)``. When present the values are used instead of re-reading the

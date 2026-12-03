@@ -48,7 +48,7 @@ def replay(
     *,
     check: bool = False,
     base_dir: Path | str | None = None,
-    strict_paths: bool = False,
+    strict_paths: bool = True,
     resolver: ToolResolver | None = None,
     executor: Executor | None = None,
     store: IndexStore | None = None,
@@ -58,8 +58,9 @@ def replay(
     Only ``backend``, ``params``, input paths, threads, and paired mode are
     used. Commands recorded in the manifest are never executed. Replay is not a
     sandbox: it reads the recorded paths and invokes the configured tools.
-    ``strict_paths=True`` confines every resolved input/target path to
-    ``base_dir`` (or the manifest's directory).
+    By default (``strict_paths=True``) every resolved input/target path must
+    stay inside ``base_dir`` (or the manifest's directory); pass
+    ``strict_paths=False`` only for trusted manifests.
     """
     path = Path(manifest)
     document = read_manifest(path)

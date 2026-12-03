@@ -40,8 +40,8 @@ def test_diamond_blastp_end_to_end(diamond_env: Path) -> None:
     assert best.gap_count == 1 and best.gap_openings == 1
     assert best.matches == 280 - 2 - 1
     assert best.target_start == 0 and best.target_end == 280
-    assert replay(str(diamond_env / "blastp.json"), check=True).matches
-    assert verify(str(diamond_env / "blastp.json")) == ()
+    assert replay(str(diamond_env / "blastp.json"), check=True, strict_paths=False).matches
+    assert verify(str(diamond_env / "blastp.json"), strict_paths=False) == ()
 
 
 def test_diamond_blastx_dna_query(diamond_env: Path) -> None:

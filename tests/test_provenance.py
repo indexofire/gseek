@@ -119,13 +119,13 @@ def test_manifest_write_read_round_trip(tmp_path: Path) -> None:
     assert data["schema"] == RUN_SCHEMA
     restored = read_manifest(path)
     assert restored == manifest
-    assert verify_manifest(restored) == ()
+    assert verify_manifest(restored, base_dir=tmp_path) == ()
 
 
 def test_verify_manifest_detects_tampering(tmp_path: Path) -> None:
     manifest = _manifest(tmp_path)
     Path(manifest.inputs[0].path).write_text(">q\nTTTT\n", encoding="utf-8")
-    issues = verify_manifest(manifest)
+    issues = verify_manifest(manifest, base_dir=tmp_path)
     assert issues
     assert issues[0].severity == "error"
 
@@ -209,9 +209,9 @@ def test_verify_manifest_detects_directory_tampering(tmp_path: Path) -> None:
             gseek_version_value=base.gseek_version,
         ),
     )
-    assert verify_manifest(manifest) == ()
+    assert verify_manifest(manifest, base_dir=tmp_path) == ()
     (tree / "000001.sst").write_bytes(b"DATA")
-    issues = verify_manifest(manifest)
+    issues = verify_manifest(manifest, base_dir=tmp_path)
     assert issues
     assert issues[0].code == "TARGET_HASH_MISMATCH"
 
@@ -233,7 +233,7 @@ def test_verify_reports_unreadable_sketch_directory(tmp_path: Path) -> None:
         kind=InputKind.SKETCH,
     )
     damaged = dataclasses.replace(base, targets=(manual_ref,))
-    issues = verify_manifest(damaged)
+    issues = verify_manifest(damaged, base_dir=tmp_path)
     assert any(issue.code == "TARGET_UNREADABLE" and issue.severity == "error" for issue in issues)
 
 

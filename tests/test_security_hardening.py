@@ -30,6 +30,7 @@ from gseek.provenance import (
     input_ref,
     read_manifest,
     recipe_hash,
+    sha256_file,
     sha256_tree,
     verify_manifest,
     write_manifest,
@@ -759,3 +760,75 @@ def test_recipe_hash_recomputation_matches_real_manifest(tmp_path: Path) -> None
         gseek_version_value=manifest.gseek_version,
     )
     assert recomputed == manifest.recipe_hash
+
+
+def _outside_base_manifest(tmp_path: Path) -> tuple[Path, Path, str]:
+    """Run inside ``tmp_path/base`` and point the manifest's input at a file outside it."""
+    base = tmp_path / "base"
+    base.mkdir()
+    _, manifest_path, _, _, _ = _manifest_run(base)
+    secret = tmp_path / "outside" / "secret.env"
+    secret.parent.mkdir()
+    secret.write_text(">secret\nACGTACGT\n", encoding="utf-8")
+    real_hash = sha256_file(secret)
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    payload["inputs"][0].update(path=str(secret), size=1, sha256="0" * 64)
+    manifest_path.write_text(json.dumps(payload), encoding="utf-8")
+    return manifest_path, secret, real_hash
+
+
+def _assert_no_oracle(issues, secret: Path, real_hash: str) -> None:
+    input_issues = [issue for issue in issues if issue.code.startswith("INPUT_")]
+    assert [issue.code for issue in input_issues] == ["INPUT_PATH_OUTSIDE_BASE"]
+    rendered = json.dumps([issue.to_dict() for issue in issues])
+    assert real_hash not in rendered
+    assert f"-> {secret.stat().st_size})" not in rendered
+
+
+def test_verify_default_confines_paths_without_size_or_hash(tmp_path: Path) -> None:
+    manifest_path, secret, real_hash = _outside_base_manifest(tmp_path)
+    _assert_no_oracle(verify(manifest_path), secret, real_hash)
+    _assert_no_oracle(verify(read_manifest(manifest_path)), secret, real_hash)
+
+
+def test_verify_manifest_default_confines_paths(tmp_path: Path) -> None:
+    manifest_path, secret, real_hash = _outside_base_manifest(tmp_path)
+    issues = verify_manifest(read_manifest(manifest_path), base_dir=manifest_path.parent)
+    _assert_no_oracle(issues, secret, real_hash)
+
+
+def test_verify_strict_paths_opt_out_reads_file(tmp_path: Path) -> None:
+    manifest_path, secret, _ = _outside_base_manifest(tmp_path)
+    issues = verify(manifest_path, strict_paths=False)
+    assert any(f"-> {secret.stat().st_size})" in issue.message for issue in issues)
+
+
+def test_replay_default_rejects_outside_base_path(tmp_path: Path) -> None:
+    manifest_path, _, _ = _outside_base_manifest(tmp_path)
+    with pytest.raises(ManifestError, match="escapes the base directory"):
+        replay(manifest_path, store=IndexStore(tmp_path / "cache2"))
+
+
+def test_cli_verify_defaults_to_strict_paths(tmp_path: Path, capsys) -> None:
+    from gseek.cli import main
+
+    manifest_path, secret, real_hash = _outside_base_manifest(tmp_path)
+    for argv in (
+        ["verify", str(manifest_path), "--json"],
+        ["manifest", "verify", str(manifest_path), "--json"],
+    ):
+        assert main(argv) == 4
+        out = capsys.readouterr().out
+        assert "INPUT_PATH_OUTSIDE_BASE" in out
+        assert real_hash not in out
+        assert "INPUT_SIZE_MISMATCH" not in out
+    assert main(["verify", str(manifest_path), "--no-strict-paths", "--json"]) == 4
+    assert f"-> {secret.stat().st_size})" in capsys.readouterr().out
+
+
+def test_cli_replay_defaults_to_strict_paths(tmp_path: Path, capsys) -> None:
+    from gseek.cli import main
+
+    manifest_path, _, _ = _outside_base_manifest(tmp_path)
+    assert main(["replay", str(manifest_path), "--json"]) == 4
+    assert "escapes the base directory" in capsys.readouterr().err

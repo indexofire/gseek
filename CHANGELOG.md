@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- **`verify` / `replay` confine manifest paths by default**: `gseek.verify`,
+  `gseek.replay`, `gseek.verify_manifest` and the CLI `verify`,
+  `manifest verify`, `replay` now default to `strict_paths=True`. A recorded
+  path outside `base_dir` (default: the manifest's directory) yields only a
+  `*_PATH_OUTSIDE_BASE` issue (replay raises `ManifestError`) and is never
+  opened, so a crafted manifest can no longer probe the existence, size or
+  SHA-256 of arbitrary files. **Behaviour change**: manifests whose inputs
+  live outside the manifest directory need `--base-dir` or
+  `strict_paths=False` / `--no-strict-paths` (trusted manifests only).
+
 ### Added
 - **`gseek.testing`**: parity and golden-fixture tooling for consumers and
   adapter authors. Golden fixtures carry a provenance header

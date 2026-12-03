@@ -26,7 +26,7 @@ def test_run_distance_end_to_end(fasta_pair, tmp_path: Path) -> None:
     assert result.index is None
     assert result.manifest is not None
     assert [command.phase for command in result.manifest.commands] == ["distance"]
-    assert verify_manifest(result.manifest) == ()
+    assert verify_manifest(result.manifest, base_dir=tmp_path) == ()
 
 
 def test_run_distance_empty(fasta_pair) -> None:

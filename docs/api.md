@@ -275,8 +275,11 @@ for issue in issues:
 ```
 
 `verify` checks recorded file sizes/SHA-256, recomputes `recipe_hash`, and
-rejects empty input/target manifests. `strict_paths=True` confines every
-resolved path to `base_dir`. It does not re-probe tools or rerun.
+rejects empty input/target manifests. By default (`strict_paths=True`) every
+resolved path must stay inside `base_dir` (the manifest's directory when
+omitted); a path outside it yields only a `*_PATH_OUTSIDE_BASE` issue and is
+never opened or hashed. Pass `strict_paths=False` only for trusted manifests.
+It does not re-probe tools or rerun.
 
 ### 2.8 Replay
 
@@ -290,8 +293,8 @@ print(result.matches, result.issues)
 
 Replay re-plans through the adapter from the manifest; it never executes stored
 argv. `check=True` requires a recorded `result_hash`, fails on any verification
-issue, and compares the new result hash. `strict_paths=True` confines resolved
-paths to `base_dir`, but replay is still not a sandbox.
+issue, and compares the new result hash. Resolved paths must stay inside
+`base_dir` unless `strict_paths=False` is passed; replay is still not a sandbox.
 
 ### 2.9 Consumer switch: `gseek.compat`
 

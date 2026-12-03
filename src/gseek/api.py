@@ -410,15 +410,17 @@ def verify(
     manifest: Path | str | RunManifest,
     *,
     base_dir: Path | str | None = None,
-    strict_paths: bool = False,
+    strict_paths: bool = True,
 ) -> tuple[Issue, ...]:
     """Verify the file hashes recorded in a run manifest.
 
     When ``manifest`` is a path and ``base_dir`` is omitted, relative paths in
     a legacy manifest are resolved against the manifest's directory, matching
     :func:`gseek.replay`. New manifests record absolute input paths.
-    ``strict_paths=True`` additionally requires every resolved path to stay
-    inside ``base_dir`` (or the current directory for in-memory manifests).
+    By default (``strict_paths=True``) every resolved path must stay inside
+    ``base_dir`` (or the current directory for in-memory manifests); a path
+    outside it is reported as ``*_PATH_OUTSIDE_BASE`` without being opened.
+    Pass ``strict_paths=False`` only for trusted manifests.
     """
     if isinstance(manifest, RunManifest):
         document = manifest
@@ -435,12 +437,16 @@ def replay(
     *,
     check: bool = False,
     base_dir: Path | str | None = None,
-    strict_paths: bool = False,
+    strict_paths: bool = True,
     resolver: ToolResolver | None = None,
     executor: Executor | None = None,
     store: IndexStore | None = None,
 ) -> ReplayResult:
-    """Re-run a manifest recipe by re-planning through its adapter."""
+    """Re-run a manifest recipe by re-planning through its adapter.
+
+    Recorded paths must stay inside ``base_dir`` (default: the manifest's
+    directory) unless ``strict_paths=False`` is passed for a trusted manifest.
+    """
     return _replay(
         manifest,
         check=check,

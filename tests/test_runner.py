@@ -131,7 +131,7 @@ def test_run_alignment_end_to_end(fasta_pair, tmp_path: Path) -> None:
     assert result.manifest is not None
     assert [command.phase for command in result.manifest.commands] == ["index", "align"]
     assert manifest_path.is_file()
-    assert verify_manifest(read_manifest(manifest_path)) == ()
+    assert verify_manifest(read_manifest(manifest_path), base_dir=tmp_path) == ()
 
 
 def test_second_run_reuses_index(fasta_pair, tmp_path: Path) -> None:
