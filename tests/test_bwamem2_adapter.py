@@ -60,7 +60,8 @@ def test_version_pattern_ignores_launcher_noise() -> None:
         'Looking to launch executable "/x/bin/bwa-mem2.avx2", simd = .avx2\n'
         'Launching executable "/x/bin/bwa-mem2.avx2"\n2.2.1\n'
     )
-    assert re.search(requirement.version_pattern, raw).groups() == ("2", "2", "1")
+    match = re.search(requirement.version_pattern, raw)
+    assert match and match.groups() == ("2", "2", "1")
 
 
 # ---------------------------------------------------------------------------
