@@ -92,8 +92,9 @@ _VALUE_PARAMS = {
 }
 _INDEX_ALGORITHM_RE = re.compile(r"is|rb2|bwtsw")
 _BLOCK_SIZE = {"block_size": NumericParam(integer=True, minimum=1, nullable=True)}
+#: ``bwa index -b`` also takes a ``K``/``M``/``G`` unit suffix.
+_BLOCK_SIZE_RE = re.compile(r"0*[1-9]\d*[KkMmGg]?")
 _NUMERIC_PARAMS = {
-    **_BLOCK_SIZE,
     "min_score": NumericParam(integer=True, minimum=0, nullable=True),
     "k": NumericParam(integer=True, minimum=1, nullable=True),
     "w": NumericParam(integer=True, minimum=0, nullable=True),
@@ -110,7 +111,7 @@ _NUMERIC_PARAMS = {
 _PAIR_PARAMS = ("O", "E", "L")
 _PAIR_RE = re.compile(r"\d+(?:,\d+)?")
 _PAIR_INT = NumericParam(integer=True, minimum=0)
-_PRESET_RE = re.compile(r"pacbio|ont2d|intractg")
+_PRESET_RE = re.compile(r"pacbio|pbref|ont2d|intractg")
 #: ``-H`` inserts a literal header line; without the ``@`` it reads a file.
 _HEADER_RE = re.compile(r"@[^\x00-\x08\x0a-\x1f\x7f]+")
 
@@ -194,8 +195,7 @@ class BwaAdapter(BaseAdapter):
         ctx: PlanContext,
     ) -> AlignPlan:
         self.check_align_request(request)
-        params = _validate_align_params(request.params)
-        algorithm = str(params.get("algorithm", "")).lower()
+        algorithm = str(request.params.get("algorithm", "")).lower()
         if algorithm in {"aln", "bwasw", "mem"}:
             raise UnsupportedFeatureError(
                 f"algorithm={algorithm!r} selects a bwa *index* construction "
@@ -204,6 +204,7 @@ class BwaAdapter(BaseAdapter):
                 context={"algorithm": algorithm},
                 hint="remove params['algorithm'] or pass an index algorithm like 'is'",
             )
+        params = _validate_align_params(request.params)
         secondary = str(params.get("secondary", "no")).lower()
         if secondary not in {"no", "all"}:
             raise UnsupportedFeatureError(
@@ -270,7 +271,20 @@ def _validate_index_params(params: Mapping[str, JsonValue]) -> None:
             f"unsupported BWA index parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
-    check_numeric_params(params, _BLOCK_SIZE, backend="BWA")
+    _check_index_values(params)
+
+
+def _check_index_values(params: Mapping[str, JsonValue]) -> None:
+    if isinstance(params.get("block_size"), str):
+        check_pattern_param(
+            params,
+            "block_size",
+            _BLOCK_SIZE_RE,
+            backend="BWA",
+            expected="a positive integer with an optional K/M/G suffix",
+        )
+    else:
+        check_numeric_params(params, _BLOCK_SIZE, backend="BWA")
     check_pattern_param(
         params,
         "algorithm",
@@ -287,6 +301,7 @@ def _validate_align_params(params: Mapping[str, JsonValue]) -> dict[str, JsonVal
             f"unsupported BWA parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
+    _check_index_values(params)
     check_numeric_params(params, _NUMERIC_PARAMS, backend="BWA")
     for name in _PAIR_PARAMS:
         if isinstance(params.get(name), int):
@@ -294,7 +309,7 @@ def _validate_align_params(params: Mapping[str, JsonValue]) -> dict[str, JsonVal
         else:
             check_pattern_param(params, name, _PAIR_RE, backend="BWA", expected="INT or 'INT,INT'")
     check_pattern_param(
-        params, "x", _PRESET_RE, backend="BWA", expected="'pacbio', 'ont2d' or 'intractg'"
+        params, "x", _PRESET_RE, backend="BWA", expected="'pacbio', 'pbref', 'ont2d' or 'intractg'"
     )
     check_pattern_param(
         params, "H", _HEADER_RE, backend="BWA", expected="a SAM header line starting with '@'"

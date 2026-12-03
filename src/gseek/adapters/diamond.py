@@ -76,7 +76,7 @@ _ALLOWED_PARAMS = frozenset(
 )
 _NUMERIC_PARAMS = {
     "evalue": NumericParam(minimum=0, exclusive_minimum=True),
-    "max_targets": NumericParam(integer=True, minimum=1),
+    "max_targets": NumericParam(integer=True, minimum=0),  # 0 = report all targets
     "min_identity": NumericParam(minimum=0, maximum=100, nullable=True),
     "query_cover": NumericParam(minimum=0, maximum=100, nullable=True),
 }

@@ -19,7 +19,8 @@ All notable changes to this project are documented here. The format follows
   `score_min`; MUMmer `min_cluster`/`min_match`; mash
   `k`/`sketch_size`/`seed`/`max_distance`; sourmash
   `k`/`scaled`/`threshold`/`threshold_bp`/`num_results`. Values must be real
-  JSON numbers (`--param k=21`, not `k="21"`).
+  JSON numbers (`--param k=21`, not `k="21"`); BWA `block_size` also takes
+  a `K`/`M`/`G`-suffixed string (`"10M"`).
 
 ### Added
 - **`gseek.testing`**: parity and golden-fixture tooling for consumers and

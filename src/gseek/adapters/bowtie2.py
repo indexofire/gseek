@@ -59,9 +59,10 @@ _ALLOWED_PARAMS = frozenset(
 #: Bowtie 2 only emits secondary alignments under ``-k``; this is the default
 #: report cap when the caller asks for ``secondary="all"``.
 _DEFAULT_MAX_HITS = 5
-#: ``--score-min`` is a function ``F,B,A`` (F in constant/linear/sqrt/log).
-_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)"
-_SCORE_MIN_RE = re.compile(rf"[CLSG],{_NUMBER},{_NUMBER}")
+#: ``--score-min`` is a function ``F,B[,A[,min[,max]]]``; Bowtie 2 reads only the
+#: first letter of F (constant/linear/sqrt/log) and parses the terms as doubles.
+_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
+_SCORE_MIN_RE = re.compile(rf"[CLSG][A-Za-z]*(?:,{_NUMBER}){{1,4}}")
 _CARRIED_TAGS: tuple[str, ...] = (*SAM_CARRIED_TAGS, "XM", "XO", "XG", "YS", "YT")
 _VERSION_HINT = "install Bowtie 2 (conda-forge/bioconda package `bowtie2`)"
 #: Both binaries print "<binary>[-s|-v<bits>] version X.Y.Z" on the first line
@@ -226,6 +227,6 @@ def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         "score_min",
         _SCORE_MIN_RE,
         backend="bowtie2",
-        expected="a function 'F,B,A' with F in C/L/S/G (e.g. 'L,0,-0.6')",
+        expected="a function 'F,B[,A]' with F in C/L/S/G (e.g. 'L,0,-0.6')",
     )
     return {str(key): value for key, value in params.items()}

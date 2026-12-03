@@ -122,7 +122,7 @@ def test_diamond_rejects_option_like_numeric_values(tmp_path: Path, key: str) ->
     [
         {"evalue": 0},
         {"evalue": -1.0},
-        {"max_targets": 0},
+        {"max_targets": -1},
         {"max_targets": 2.5},
         {"max_targets": True},
         {"min_identity": 101},
@@ -133,6 +133,14 @@ def test_diamond_rejects_option_like_numeric_values(tmp_path: Path, key: str) ->
 def test_diamond_rejects_out_of_range_values(tmp_path: Path, params: dict[str, JsonValue]) -> None:
     with pytest.raises(UnsupportedFeatureError, match=next(iter(params))):
         DiamondAdapter().plan_align(_align(tmp_path, params), _index("diamond"), _ctx(tmp_path))
+
+
+def test_diamond_accepts_zero_max_targets_for_all_hits(tmp_path: Path) -> None:
+    plan = DiamondAdapter().plan_align(
+        _align(tmp_path, {"max_targets": 0}), _index("diamond"), _ctx(tmp_path)
+    )
+    argv = list(plan.commands[0].argv)
+    assert argv[argv.index("--max-target-seqs") + 1] == "0"
 
 
 def test_diamond_keeps_null_optional_filters(tmp_path: Path) -> None:
@@ -234,8 +242,27 @@ def test_bwa_accepts_pair_penalties_and_presets(tmp_path: Path) -> None:
     assert argv[argv.index("-x") + 1] == "ont2d"
 
 
+@pytest.mark.parametrize("params", [{"block_size": INJECTED}, {"algorithm": INJECTED}])
+def test_bwa_align_rejects_bad_index_params(tmp_path: Path, params: dict[str, JsonValue]) -> None:
+    with pytest.raises(UnsupportedFeatureError, match=next(iter(params))):
+        BwaAdapter().plan_align(_align(tmp_path, params), _index("bwa"), _ctx(tmp_path))
+
+
+def test_bwa_accepts_pbref_preset(tmp_path: Path) -> None:
+    plan = BwaAdapter().plan_align(_align(tmp_path, {"x": "pbref"}), _index("bwa"), _ctx(tmp_path))
+    argv = list(plan.commands[0].argv)
+    assert argv[argv.index("-x") + 1] == "pbref"
+
+
 @pytest.mark.parametrize(
-    "params", [{"block_size": INJECTED}, {"block_size": 0}, {"algorithm": INJECTED}]
+    "params",
+    [
+        {"block_size": INJECTED},
+        {"block_size": 0},
+        {"block_size": "10X"},
+        {"block_size": "-5M"},
+        {"algorithm": INJECTED},
+    ],
 )
 def test_bwa_index_rejects_bad_params(tmp_path: Path, params: dict[str, JsonValue]) -> None:
     with pytest.raises(UnsupportedFeatureError, match=next(iter(params))):
@@ -245,12 +272,22 @@ def test_bwa_index_rejects_bad_params(tmp_path: Path, params: dict[str, JsonValu
         )
 
 
+@pytest.mark.parametrize("value", [10000000, "10000000", "10M", "512k", "1G"])
+def test_bwa_index_accepts_block_size_units(tmp_path: Path, value: JsonValue) -> None:
+    plan = BwaAdapter().plan_index(
+        IndexRequest(target=(_fasta(tmp_path, "targets.fa"),), params={"block_size": value}),
+        _ctx(tmp_path),
+    )
+    argv = list(plan.commands[0].argv)
+    assert argv[argv.index("-b") + 1] == str(value)
+
+
 # ---------------------------------------------------------------------------
 # Bowtie 2
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("value", [INJECTED, "L,0", "X,0,-0.6", 5, "L,0,-0.6;"])
+@pytest.mark.parametrize("value", [INJECTED, "L", "X,0,-0.6", 5, "L,0,-0.6;", "-L,0,1"])
 def test_bowtie2_rejects_bad_score_min(tmp_path: Path, value: JsonValue) -> None:
     with pytest.raises(UnsupportedFeatureError, match="score_min"):
         Bowtie2Adapter().plan_align(
@@ -258,7 +295,19 @@ def test_bowtie2_rejects_bad_score_min(tmp_path: Path, value: JsonValue) -> None
         )
 
 
-@pytest.mark.parametrize("value", ["L,0,-0.6", "G,20,8", "C,-18,0", "S,1.5,.3"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "L,0,-0.6",
+        "G,20,8",
+        "C,-18,0",
+        "S,1.5,.3",
+        "C,-18",
+        "Linear,0,-0.6",
+        "L,0,-6e-1",
+        "L,-0.6,-0.6,-30,0",
+    ],
+)
 def test_bowtie2_accepts_score_min_functions(tmp_path: Path, value: str) -> None:
     plan = Bowtie2Adapter().plan_align(
         _align(tmp_path, {"score_min": value}), _index("bowtie2"), _ctx(tmp_path)
