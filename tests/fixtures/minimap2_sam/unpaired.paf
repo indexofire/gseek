@@ -1,0 +1,4 @@
+r_fwd	100	0	100	+	ctg1	3000	100	200	100	100	60	NM:i:0	ms:i:200	AS:i:200	nn:i:0	tp:A:P	cm:i:15	s1:i:98	s2:i:0	de:f:0	rl:i:0	cg:Z:100M
+r_rev	100	0	100	-	ctg1	3000	600	700	100	100	60	NM:i:0	ms:i:200	AS:i:200	nn:i:0	tp:A:P	cm:i:14	s1:i:93	s2:i:0	de:f:0	rl:i:0	cg:Z:100M
+r_mm	100	0	100	+	ctg1	3000	1000	1100	99	100	60	NM:i:1	ms:i:190	AS:i:190	nn:i:0	tp:A:P	cm:i:7	s1:i:83	s2:i:0	de:f:0.0100	rl:i:0	cg:Z:100M
+r_clip	100	10	100	+	ctg1	3000	1500	1590	90	90	60	NM:i:0	ms:i:180	AS:i:180	nn:i:0	tp:A:P	cm:i:11	s1:i:80	s2:i:0	de:f:0	rl:i:0	cg:Z:90M

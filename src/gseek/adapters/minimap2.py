@@ -14,9 +14,11 @@ from gseek.adapter import (
     PlanContext,
 )
 from gseek.adapters.base import (
+    SAM_CARRIED_TAGS,
     float_or_none,
     iter_data_lines,
     parse_cigar,
+    parse_sam_alignments,
     result_lines,
 )
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement
@@ -56,6 +58,7 @@ _ALLOWED_PARAMS = frozenset(
     {
         "preset",
         "secondary",
+        "output_format",
         "cigar",
         "cs",
         "md",
@@ -64,15 +67,19 @@ _ALLOWED_PARAMS = frozenset(
         *_ALIGN_FLAGS,
     }
 )
+_OUTPUT_FORMATS = frozenset({"paf", "sam"})
+#: minimap2's SAM carries the PAF columns as tags; keep the ones consumers
+#: use for record provenance beyond the shared NM/AS/MD set.
+_SAM_CARRIED_TAGS: tuple[str, ...] = (*SAM_CARRIED_TAGS, "tp", "ms", "cm", "de", "rl")
 
 
 class Minimap2Adapter(BaseAdapter):
-    """minimap2 PAF alignment with explicit presets."""
+    """minimap2 alignment with explicit presets (PAF by default, SAM on request)."""
 
     spec = BackendSpec(
         name="minimap2",
         family="minimap2",
-        summary="minimap2 PAF alignment (short/long reads and assemblies)",
+        summary="minimap2 alignment, PAF or SAM output (short/long reads and assemblies)",
         capabilities=Capabilities(
             inputs=frozenset({InputKind.FASTA, InputKind.FASTQ}),
             outputs=frozenset({OutputKind.ALIGNMENT}),
@@ -165,8 +172,13 @@ class Minimap2Adapter(BaseAdapter):
             "-t",
             str(max(1, request.threads)),
         ]
+        output_format = str(params.get("output_format", "paf")).lower()
         if secondary == "no":
             argv.append("--secondary=no")
+        if output_format == "sam":
+            # SAM to stdout: `-a` implies the CIGAR; unmapped reads never
+            # become records, so skip them like the PAF path does implicitly.
+            argv.extend(["-a", "--sam-hit-only"])
         if params.get("cigar"):
             argv.append("-c")
         if params.get("cs"):
@@ -200,6 +212,13 @@ class Minimap2Adapter(BaseAdapter):
         if not isinstance(ctx.request, AlignRequest):  # pragma: no cover
             raise ParseError("alignment parser received a non-alignment request")
         secondary_mode = str(ctx.request.params.get("secondary", "no")).lower()
+        if str(ctx.request.params.get("output_format", "paf")).lower() == "sam":
+            # minimap2's SAM is bwa/bowtie2-shaped: same FLAG and clip
+            # semantics, tp:A:P + SA marking supplementary rows.
+            yield from parse_sam_alignments(
+                ctx, stream, secondary_mode=secondary_mode, carried_tags=_SAM_CARRIED_TAGS
+            )
+            return
         target_filter = ctx.request.target_filter
         path = str(ctx.plan.result_files[0]) if ctx.plan.result_files else None
         for line_number, line in iter_data_lines(result_lines(ctx, stream), skip_prefixes=("#",)):
@@ -348,6 +367,13 @@ def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         raise UnsupportedFeatureError(
             f"unsupported minimap2 parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
+        )
+    output_format = str(params.get("output_format", "paf")).lower()
+    if output_format not in _OUTPUT_FORMATS:
+        raise UnsupportedFeatureError(
+            f"unknown minimap2 output_format {params.get('output_format')!r};"
+            f" expected one of {sorted(_OUTPUT_FORMATS)}",
+            context={"output_format": output_format},
         )
     return {str(key): value for key, value in params.items()}
 

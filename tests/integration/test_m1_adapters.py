@@ -190,3 +190,32 @@ def test_minimap2_thread_count_keeps_canonical_records(tmp_path: Path) -> None:
         store=store,
     )
     assert gseek.result_hash(one.records) == gseek.result_hash(many.records)
+
+
+def test_minimap2_sam_output_matches_paf(fasta_pair, tmp_path: Path) -> None:
+    # `output_format="sam"` must give the same coordinates/identity as PAF.
+    query, target = fasta_pair
+    paf = gseek.align(
+        query=query, target=target, backend="minimap2", preset="sr", work_dir=tmp_path
+    )
+    sam = gseek.align(
+        query=query,
+        target=target,
+        backend="minimap2",
+        preset="sr",
+        params={"output_format": "sam"},
+        work_dir=tmp_path,
+        manifest=tmp_path / "sam.json",
+    )
+    assert len(paf.records) == len(sam.records)
+    for p, s in zip(paf.records, sam.records, strict=True):
+        assert p.query_id == s.query_id and p.target_id == s.target_id and p.strand == s.strand
+        assert (p.query_start, p.query_end, p.target_start, p.target_end) == (
+            s.query_start,
+            s.query_end,
+            s.target_start,
+            s.target_end,
+        )
+        assert s.identity_method == "sam_nm"
+        assert s.target_length is not None  # @SQ header lengths parsed
+    assert gseek.replay(str(tmp_path / "sam.json"), check=True).matches
