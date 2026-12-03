@@ -192,6 +192,7 @@ def test_minimap2_thread_count_keeps_canonical_records(tmp_path: Path) -> None:
     assert gseek.result_hash(one.records) == gseek.result_hash(many.records)
 
 
+@pytest.mark.skipif(shutil.which("minimap2") is None, reason="minimap2 not installed")
 def test_minimap2_sam_output_matches_paf(fasta_pair, tmp_path: Path) -> None:
     # `output_format="sam"` must give the same coordinates/identity as PAF.
     query, target = fasta_pair
