@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Security
+
 - Numeric and enumerated adapter params are type- and range-checked before
   planning (`NumericParam` / `check_numeric_params` / `check_pattern_param`
   in `gseek.adapters.base`), so an option-like value such as
@@ -22,7 +23,30 @@ All notable changes to this project are documented here. The format follows
   JSON numbers (`--param k=21`, not `k="21"`); BWA `block_size` also takes
   a `K`/`M`/`G`-suffixed string (`"10M"`).
 
+- **`ispcr` primer limits**: `PrimerPair` (and so `read_primers`) rejects
+  primers longer than 100 nt (`MAX_PRIMER_LENGTH`) or with fewer than half
+  A/C/G/T bases, and caps `max_mismatches` at a quarter of the shorter primer
+  (minimum 2) and `max_edits` at that and 5 (`MAX_PRIMER_EDITS`); `ispcr`
+  checks run-wide budgets before scanning. A crafted primer table (e.g. a
+  100,000 nt or all-`N` primer) could otherwise stall a scan for hours.
+- The gapped pass verifies each candidate with one banded, early-abandoning
+  edit-distance matrix instead of one full matrix per span (same results).
+
+### Fixed
+
+- **bwa / bwa-mem2 / skani**: `plan_index` no longer rejects parameters that
+  only the alignment or distance step uses (`secondary`, `read_group`,
+  `min_score` for bwa and bwa-mem2; `min_af`, `num_results`, `detailed` for
+  skani). The runner hands `plan_index` the whole parameter mapping by design
+  (adapters derive index settings from it), but these three validated it
+  against an index-only allowlist, so the first run of such a request — the
+  one that builds the index — failed with "unsupported … index parameters"
+  while every rerun with the cached index succeeded. Unknown keys are still
+  rejected, now as "unsupported BWA parameters" / "unsupported skani
+  parameters". Found while wiring bwa-mem2 into gside's read screening.
+
 ### Added
+
 - **`gseek.testing`**: parity and golden-fixture tooling for consumers and
   adapter authors. Golden fixtures carry a provenance header
   (`write_fixture` / `read_fixture` / `fixture_provenance`: tool, version,

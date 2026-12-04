@@ -51,6 +51,11 @@ _MIN_SEED: Final = 6
 #: Bound on seed hits verified per seed — a low-complexity target can put a
 #: 6-mer everywhere, and an unbounded scan would turn a 1 s run into minutes.
 _MAX_SEED_HITS: Final = 4096
+#: Longest primer accepted; scan cost grows with primer length, and real PCR
+#: primers are well under this.
+MAX_PRIMER_LENGTH: Final = 100
+#: Most edits the gapped pass tolerates per primer site, whatever the length.
+MAX_PRIMER_EDITS: Final = 5
 #: Cached optional accelerator module; False once probed and unavailable.
 _FAST_MODULE: Any = None
 
@@ -92,7 +97,46 @@ def _validate_primer(sequence: str, *, field_name: str, name: str) -> str:
             f"primer pair {name!r}: {field_name} primer has invalid base(s) {', '.join(bad)}",
             context={"pair": name, "field": field_name, "bases": ", ".join(bad)},
         )
+    if len(upper) > MAX_PRIMER_LENGTH:
+        raise UsageError(
+            f"primer pair {name!r}: {field_name} primer is {len(upper)} nt,"
+            f" longer than {MAX_PRIMER_LENGTH}",
+            context={"pair": name, "field": field_name, "length": str(len(upper))},
+        )
+    concrete = sum(base in "ACGT" for base in upper)
+    if concrete * 2 < len(upper):
+        raise UsageError(
+            f"primer pair {name!r}: {field_name} primer has {concrete} of {len(upper)}"
+            " non-degenerate bases; at least half must be A, C, G or T",
+            context={"pair": name, "field": field_name, "concrete": str(concrete)},
+        )
     return upper
+
+
+def _mismatch_cap(primer: str) -> int:
+    """Largest substitution budget allowed for ``primer`` (a quarter of its length)."""
+    return max(DEFAULT_MAX_MISMATCHES, len(primer) // 4)
+
+
+def _edit_cap(primer: str) -> int:
+    """Largest edit budget allowed for ``primer``."""
+    return min(MAX_PRIMER_EDITS, _mismatch_cap(primer))
+
+
+def _check_budgets(pair: PrimerPair, mismatches: int, edits: int) -> None:
+    shortest = min(pair.forward, pair.reverse, key=len)
+    if mismatches > _mismatch_cap(shortest):
+        raise UsageError(
+            f"primer pair {pair.name!r}: max_mismatches {mismatches} exceeds"
+            f" {_mismatch_cap(shortest)} for a {len(shortest)} nt primer",
+            context={"pair": pair.name, "max_mismatches": str(mismatches)},
+        )
+    if edits > _edit_cap(shortest):
+        raise UsageError(
+            f"primer pair {pair.name!r}: max_edits {edits} exceeds"
+            f" {_edit_cap(shortest)} for a {len(shortest)} nt primer",
+            context={"pair": pair.name, "max_edits": str(edits)},
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +182,7 @@ class PrimerPair:
                 f"primer pair {self.name!r}: max_edits must not be negative",
                 context={"pair": self.name},
             )
+        _check_budgets(self, self.max_mismatches or 0, self.max_edits or 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,31 +311,47 @@ def _seed_offsets(primer: str, mismatches: int) -> list[tuple[int, str]]:
     return offsets
 
 
-def _edit_breakdown(primer: str, target: str) -> tuple[int, dict[str, int]]:
-    """Unit-cost edit distance and its operation mix for ``primer`` vs ``target``.
+def _banded_costs(primer: str, target: str, max_edits: int) -> list[list[int]] | None:
+    """Edit-distance matrix of ``primer`` vs prefixes of ``target``, clipped at the budget.
 
-    "Deletion" is a subject base the primer has and the genome lacks;
-    "insertion" is an extra genome base inside the primer site. The primer is
-    short (<= ~30 nt) and the window is primer length +/- the budget, so a plain
-    banded DP is fast enough and keeps the traceback honest.
+    Cells are capped at ``max_edits + 1`` and only the diagonal band a site
+    within budget can use is computed, so every value <= ``max_edits`` is exact
+    and verification costs O(primer x budget). None as soon as a whole row is
+    over budget: no prefix of ``target`` can then be a site.
     """
     n, m = len(primer), len(target)
-    cost = [[0] * (m + 1) for _ in range(n + 1)]
-    for row in range(1, n + 1):
-        cost[row][0] = row
-    for column in range(1, m + 1):
+    cap = max_edits + 1
+    cost = [[cap] * (m + 1) for _ in range(n + 1)]
+    for column in range(min(m, max_edits) + 1):
         cost[0][column] = column
     for row in range(1, n + 1):
         previous, current = cost[row - 1], cost[row]
+        if row <= max_edits:
+            current[0] = row
         base = primer[row - 1]
-        for column in range(1, m + 1):
+        for column in range(max(1, row - max_edits), min(m, row + max_edits) + 1):
             current[column] = min(
                 previous[column - 1] + (0 if base == target[column - 1] else 1),
                 previous[column] + 1,
                 current[column - 1] + 1,
+                cap,
             )
+        if min(current) > max_edits:
+            return None
+    return cost
+
+
+def _edit_breakdown(
+    primer: str, target: str, cost: list[list[int]], column: int
+) -> tuple[int, dict[str, int]]:
+    """Edit distance of ``primer`` vs ``target[:column]`` and its operation mix.
+
+    "Deletion" is a subject base the primer has and the genome lacks;
+    "insertion" is an extra genome base inside the primer site.
+    """
+    n = len(primer)
     edits = {"substitutions": 0, "insertions": 0, "deletions": 0}
-    row, column = n, m
+    row = n
     while row > 0 or column > 0:
         if (
             row > 0
@@ -307,7 +368,7 @@ def _edit_breakdown(primer: str, target: str) -> tuple[int, dict[str, int]]:
         else:
             edits["insertions"] += 1
             column -= 1
-    return cost[n][m], edits
+    return sum(edits.values()), edits
 
 
 def _gapped_spans(
@@ -317,20 +378,26 @@ def _gapped_spans(
 
     The primer may consume ``len(primer) +/- max_edits`` subject bases, so the
     product size moves with the indel — which is exactly what a gel would show.
+    One banded matrix over the longest window scores every span at once.
     """
     length = len(primer)
-    best: tuple[int, int, dict[str, int]] | None = None
-    for span in range(max(1, length - max_edits), length + max_edits + 1):
-        if start + span > len(haystack):
-            continue
-        # The break-down compares characters: decode the (short) window rather
-        # than teaching the DP bytes-vs-str semantics.
-        distance, mix = _edit_breakdown(primer, haystack[start : start + span].decode())
+    # The break-down compares characters: decode the (short) window rather
+    # than teaching the DP bytes-vs-str semantics.
+    window = haystack[start : start + length + max_edits].decode()
+    cost = _banded_costs(primer, window, max_edits)
+    if cost is None:
+        return None
+    best: tuple[int, int] | None = None
+    for span in range(max(1, length - max_edits), len(window) + 1):
+        distance = cost[length][span]
         if distance > max_edits:
             continue
         if best is None or (distance, abs(span - length)) < (best[0], abs(best[1] - length)):
-            best = (distance, span, mix)
-    return best
+            best = (distance, span)
+    if best is None:
+        return None
+    distance, mix = _edit_breakdown(primer, window, cost, best[1])
+    return distance, best[1], mix
 
 
 def _sites_gapped(
@@ -607,6 +674,16 @@ def ispcr(
         raise UsageError(f"max_size must not be negative: {max_size}")
     if min_size is not None and max_size is not None and min_size > max_size:
         raise UsageError(f"min_size {min_size} exceeds max_size {max_size}")
+    for pair in pairs:
+        low = pair.min_size if min_size is None else max(pair.min_size, min_size)
+        high = pair.max_size if max_size is None else min(pair.max_size, max_size)
+        if low > high:
+            continue
+        _check_budgets(
+            pair,
+            default_mismatches if pair.max_mismatches is None else pair.max_mismatches,
+            max_edits if pair.max_edits is None else pair.max_edits,
+        )
     if not Path(query).is_file():
         raise InputError(
             f"query file not found or unreadable: {query}",

@@ -265,10 +265,17 @@ class BwaAdapter(BaseAdapter):
 
 
 def _validate_index_params(params: Mapping[str, JsonValue]) -> None:
-    unknown = set(params) - _ALLOWED_INDEX_PARAMS
+    """``plan_index`` receives every parameter; reject only unknown keys.
+
+    Align-only keys (``secondary``, ``read_group``, …) are legal here: the
+    runner hands ``plan_index`` the whole mapping so adapters can derive index
+    settings from it, and one request must behave the same whether this call
+    builds the index (cold cache) or only ``plan_align`` runs (warm cache).
+    """
+    unknown = set(params) - (_ALLOWED_INDEX_PARAMS | _ALLOWED_ALIGN_PARAMS)
     if unknown:
         raise UnsupportedFeatureError(
-            f"unsupported BWA index parameters: {sorted(unknown)}",
+            f"unsupported BWA parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
     _check_index_values(params)
