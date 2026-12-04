@@ -89,6 +89,19 @@ def test_mismatches_are_allowed_and_counted(tmp_path: Path) -> None:
     assert result.amplicons[0].reverse_mismatches == 1
 
 
+def test_short_primer_with_two_mismatches_still_amplifies(tmp_path: Path) -> None:
+    """A 10 nt primer fits only one 6 nt seed, so two mismatches can hide every
+    exact seed; the scanner must fall back to a full position sweep instead of
+    silently reporting no site."""
+    primer = "ACGTTGCAAC"
+    mutated = "TCGTTGCAAG"  # two substitutions, no exact primer occurrence
+    genome = _genome(tmp_path, mutated + "A" * 120 + _rc(REV))
+    pair = PrimerPair("p", primer, REV, min_size=100, max_size=300)
+    result = ispcr(genome, [pair], max_mismatches=2)
+    assert len(result.amplicons) == 1
+    assert result.amplicons[0].forward_mismatches == 2
+
+
 def test_too_many_mismatches_does_not_amplify(tmp_path: Path) -> None:
     target_fwd = "TTTT" + FWD[4:]
     genome = _genome(tmp_path, target_fwd + "A" * 100 + _rc(REV))
@@ -234,12 +247,21 @@ def test_primers_tsv_and_json_round_trip(tmp_path: Path) -> None:
         "primers": [
             {"name": "p1", "forward": "ACGT", "reverse": "TGCA"},
             {"name": "p2", "forward": "AAAA", "reverse": "CCCC", "min_size": 50},
+            {
+                "name": "p3",
+                "forward": "ACGT",
+                "reverse": "TGCA",
+                "min_size": 0,
+                "max_size": 0,
+                "max_edits": 1,
+            },
         ],
     }
     json_path = _write(tmp_path / "primers.json", json.dumps(document))
     parsed = read_primers(json_path)
-    assert [pair.name for pair in parsed] == ["p1", "p2"]
+    assert [pair.name for pair in parsed] == ["p1", "p2", "p3"]
     assert parsed[1].min_size == 50
+    assert parsed[2] == PrimerPair("p3", "ACGT", "TGCA", min_size=0, max_size=0, max_edits=1)
 
 
 def test_duplicate_primer_names_are_rejected(tmp_path: Path) -> None:
@@ -253,6 +275,33 @@ def test_invalid_primer_bases_are_rejected() -> None:
         PrimerPair("p", "ACGTX", "TGCA")
     with pytest.raises(UsageError):
         PrimerPair("p", "ACGT", "")
+
+
+def test_short_primer_bypasses_the_optional_scanner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    module = importlib.import_module("gseek.ispcr")
+
+    class ExplodingScanner:
+        def __init__(self, haystack: bytes) -> None:
+            self.haystack = haystack
+
+        def sites(self, *args: object) -> None:
+            raise AssertionError("short primers must use the full Python sweep")
+
+    fake = type("FakeModule", (), {"SiteScanner": ExplodingScanner})()
+    monkeypatch.setattr(module, "_FAST_MODULE", fake)
+    forward = "ACGTA"
+    reverse = "TGCAT"
+    genome = _genome(tmp_path, forward + "A" * 50 + _rc(reverse))
+    result = ispcr(
+        genome,
+        [PrimerPair("p", forward, reverse, min_size=0, max_size=1000)],
+        max_mismatches=0,
+    )
+    assert len(result.amplicons) == 1
 
 
 def test_accelerator_matches_the_python_engine_when_installed(tmp_path: Path) -> None:
@@ -317,6 +366,22 @@ def test_result_serializes_to_the_documented_schema(tmp_path: Path) -> None:
     assert amplicon["pair"] == "p"
     assert amplicon["size"] == 140
     assert document["summary"] == {"pairs_tested": 1, "pairs_positive": 1}
+
+
+def test_result_document_records_pair_edit_override(tmp_path: Path) -> None:
+    genome = _genome(tmp_path, FWD + "A" * 100 + _rc(REV))
+    pair = PrimerPair("p", FWD, REV, min_size=100, max_size=300, max_edits=1)
+    document = ispcr(genome, [pair]).to_document()
+    assert document["params"]["max_edits"] == 0
+    assert document["primers"][0]["max_edits"] == 1
+
+
+def test_result_document_records_run_size_overrides(tmp_path: Path) -> None:
+    genome = _genome(tmp_path, FWD + "A" * 100 + _rc(REV))
+    pair = PrimerPair("p", FWD, REV, min_size=100, max_size=300)
+    document = ispcr(genome, [pair], min_size=120, max_size=200).to_document()
+    assert document["params"]["min_size_override"] == 120
+    assert document["params"]["max_size_override"] == 200
 
 
 def test_empty_primer_list_is_a_usage_error(tmp_path: Path) -> None:

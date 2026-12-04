@@ -244,6 +244,9 @@ class IspcrResult:
     amplicons: tuple[Amplicon, ...]
     max_mismatches: int = DEFAULT_MAX_MISMATCHES
     max_edits: int = DEFAULT_MAX_EDITS
+    #: Run-wide product-size overrides; ``None`` keeps each pair's window.
+    min_size: int | None = None
+    max_size: int | None = None
     schema: str = ISPCR_SCHEMA
 
     @property
@@ -262,6 +265,8 @@ class IspcrResult:
                 "max_edits": self.max_edits,
                 "min_size": min((pair.min_size for pair in self.primers), default=None),
                 "max_size": max((pair.max_size for pair in self.primers), default=None),
+                "min_size_override": self.min_size,
+                "max_size_override": self.max_size,
             },
             "primers": [
                 {
@@ -273,6 +278,7 @@ class IspcrResult:
                     "max_mismatches": (
                         self.max_mismatches if pair.max_mismatches is None else pair.max_mismatches
                     ),
+                    "max_edits": self.max_edits if pair.max_edits is None else pair.max_edits,
                 }
                 for pair in self.primers
             ],
@@ -298,7 +304,9 @@ def _seed_offsets(primer: str, mismatches: int) -> list[tuple[int, str]]:
     """Unambiguous ``(offset, seed)`` pairs covering ``primer``.
 
     ``mismatches + 1`` seeds guarantee that at least one seed is exact for any
-    tolerated site, so verification only runs on real candidates.
+    tolerated site, so verification only runs on real candidates. The count is
+    capped by the primer length (``_MIN_SEED``); callers must fall back to a
+    full position sweep when fewer than ``mismatches + 1`` seeds are returned.
     """
     count = min(mismatches + 1, max(1, len(primer) // _MIN_SEED))
     width = max(_MIN_SEED, len(primer) // count)
@@ -473,6 +481,17 @@ def ispcr_backend() -> str:
     return "rust" if _FAST_MODULE else "python"
 
 
+def _scanner_covers(primer: str, mismatches: int, max_edits: int) -> bool:
+    """Whether the optional scanner's disjoint 6 nt seeds guarantee a hit.
+
+    The Rust accelerator indexes ``len(primer) // 6`` disjoint seeds. With
+    fewer seeds than the budget + 1, a tolerated site can hide every seed; the
+    Python scanner handles that case with a full sweep, so the accelerator must
+    stay out of the way.
+    """
+    return len(primer) // _MIN_SEED >= max(mismatches, max_edits) + 1
+
+
 def _all_sites(
     haystack: bytes,
     primer: str,
@@ -481,7 +500,7 @@ def _all_sites(
     scanner: Any | None = None,
 ) -> list[tuple[int, int, int, dict[str, int]]]:
     """Every primer site: the cheap substitution scan first, indels only if it misses."""
-    if scanner is not None:
+    if scanner is not None and _scanner_covers(primer, mismatches, max_edits):
         return [
             (
                 position,
@@ -528,8 +547,11 @@ def _sites(haystack: bytes, primer: str, mismatches: int) -> list[tuple[int, int
     limit = min(mismatches, length)
     seeds = _seed_offsets(primer, limit)
     best: dict[int, int] = {}
-    if not seeds:
-        # Fully degenerate primer: no exact seed exists, so scan the haystack.
+    if len(seeds) < limit + 1:
+        # The pigeonhole guarantee needs mismatches + 1 exact seeds. Short or
+        # mostly degenerate primers cannot supply them (and a fully degenerate
+        # primer supplies none), so sweep every position instead of silently
+        # missing valid sites.
         for position in range(span + 1):
             count = _matches_at(haystack, position, primer, limit)
             if count is not None:
@@ -732,10 +754,38 @@ def ispcr(
         amplicons=tuple(ordered),
         max_mismatches=default_mismatches,
         max_edits=max_edits,
+        min_size=min_size,
+        max_size=max_size,
     )
 
 
-_PRIMER_COLUMNS: Final = ("name", "forward", "reverse", "min_size", "max_size", "max_mismatches")
+_PRIMER_COLUMNS: Final = (
+    "name",
+    "forward",
+    "reverse",
+    "min_size",
+    "max_size",
+    "max_mismatches",
+    "max_edits",
+)
+
+
+def _optional_int(value: Any, *, field: str, source: str) -> int | None:
+    """Parse an optional integer, keeping an explicit ``0`` (unlike ``or``)."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise UsageError(
+            f"primer entry in {source} has a boolean {field}: {value!r}",
+            context={"file": source, "field": field},
+        )
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        raise UsageError(
+            f"primer entry in {source} has a non-integer {field}: {value!r}",
+            context={"file": source, "field": field},
+        ) from exc
 
 
 def _primer_from_mapping(row: dict[str, Any], *, source: str) -> PrimerPair:
@@ -745,14 +795,18 @@ def _primer_from_mapping(row: dict[str, Any], *, source: str) -> PrimerPair:
             f"primer entry in {source} lacks {', '.join(missing)}",
             context={"file": source, "missing": ", ".join(missing)},
         )
-    max_mismatches = row.get("max_mismatches")
+    min_size = _optional_int(row.get("min_size"), field="min_size", source=source)
+    max_size = _optional_int(row.get("max_size"), field="max_size", source=source)
     return PrimerPair(
         name=str(row["name"]),
         forward=str(row["forward"]),
         reverse=str(row["reverse"]),
-        min_size=int(row.get("min_size") or DEFAULT_MIN_SIZE),
-        max_size=int(row.get("max_size") or DEFAULT_MAX_SIZE),
-        max_mismatches=None if max_mismatches in (None, "") else int(max_mismatches),
+        min_size=DEFAULT_MIN_SIZE if min_size is None else min_size,
+        max_size=DEFAULT_MAX_SIZE if max_size is None else max_size,
+        max_mismatches=_optional_int(
+            row.get("max_mismatches"), field="max_mismatches", source=source
+        ),
+        max_edits=_optional_int(row.get("max_edits"), field="max_edits", source=source),
     )
 
 
@@ -760,8 +814,9 @@ def read_primers(path: Path) -> tuple[PrimerPair, ...]:
     """Read primer pairs from a TSV table or a ``gseek.primers/1`` JSON file.
 
     The TSV header must carry ``name``, ``forward`` and ``reverse``; optional
-    columns are ``min_size``, ``max_size`` and ``max_mismatches``. The JSON form
-    is ``{"schema": "gseek.primers/1", "primers": [...]}``.
+    columns are ``min_size``, ``max_size``, ``max_mismatches`` and
+    ``max_edits``. The JSON form is
+    ``{"schema": "gseek.primers/1", "primers": [...]}``.
     """
     if not Path(path).is_file():
         raise InputError(

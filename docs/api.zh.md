@@ -2,7 +2,7 @@
 
 [English](https://indexofire.github.io/gseek/api/) | **简体中文**
 
-> 版本：0.10.6<br>
+> 版本：0.10.7<br>
 > Python：>=3.12<br>
 > 源码基准：`src/gseek/`<br>
 > 新用户请先读 [Quickstart](quickstart.zh.md)。
@@ -27,7 +27,7 @@ M0 基座与 M1–M4 适配器已实现。
 ```python
 import gseek
 
-gseek.__version__        # "0.10.6"
+gseek.__version__        # "0.10.7"
 gseek.ALIGNMENT_SCHEMA   # "gseek.alignment/1"
 gseek.DISTANCE_SCHEMA    # "gseek.distance/1"
 gseek.RUN_SCHEMA         # "gseek.run/1"
@@ -588,7 +588,7 @@ Schema 带版本；破坏性变更必须使用新的 schema 字符串。
 
 ## 12. 稳定性与限制
 
-- `0.10.6` 是当前版本；生产环境请固定版本。1.0 之前公共 API 仍可能变化。
+- `0.10.7` 是当前版本；生产环境请固定版本。1.0 之前公共 API 仍可能变化。
 - 迁移期间可通过 `gseek.compat` 保留 legacy 路径。
 - 各工具的后端覆盖不同；见顶部矩阵。
 - Manifest replay 要求相同的适配器/工具版本；环境变化可能合理地改变结果，并会
@@ -630,8 +630,10 @@ assembly.fna  HS55_1  ctg3    1250   1583 334   0       0
 | 上限 | 种子+校验检索；每个种子最多校验 4096 个命中，低复杂度目标不会拖爆运行时间 |
 
 引物表为 TSV（`name`、`forward`、`reverse`，可选 `min_size`、`max_size`、
-`max_mismatches`）或 `gseek.primers/1` JSON。结果文档为 `gseek.ispcr/1`：每个扩增子
-都带产物大小、两个引物位点与各自错配数，无需重跑即可复核。
+`max_mismatches`、`max_edits`）或 `gseek.primers/1` JSON。结果文档为 `gseek.ispcr/1`：每个扩增子
+都带产物大小、两个引物位点与各自错配数，无需重跑即可复核；文档同时记录每对引物
+生效的 `max_mismatches`/`max_edits`，以及运行级尺寸覆盖
+（`min_size_override`/`max_size_override`）。
 
 ## 14. 双序列比对
 

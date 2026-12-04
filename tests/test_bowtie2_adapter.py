@@ -185,6 +185,21 @@ def test_plan_align_sensitivity_presets(tmp_path: Path, preset: str, flag: str) 
     assert flag in plan.commands[0].argv
 
 
+def test_plan_align_treats_null_params_as_unset(tmp_path: Path) -> None:
+    plan = Bowtie2Adapter().plan_align(
+        AlignRequest(
+            query=(_reads(tmp_path),),
+            target=(_targets(tmp_path),),
+            params={"secondary": "all", "max_hits": None, "score_min": None},
+        ),
+        _index(),
+        PlanContext(workspace=tmp_path / "work", index_dir=tmp_path / "idx"),
+    )
+    argv = list(plan.commands[0].argv)
+    assert argv[argv.index("-k") + 1] == "5"  # the default, not "None"
+    assert "--score-min" not in argv
+
+
 def test_plan_align_secondary_all_adds_k(tmp_path: Path) -> None:
     plan = Bowtie2Adapter().plan_align(
         AlignRequest(

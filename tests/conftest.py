@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import re
-import shutil
-import subprocess
 import sys
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
@@ -21,50 +18,32 @@ from gseek.adapter import (
     PlanContext,
 )
 from gseek.capabilities import BackendSpec, Capabilities, ToolchainProbe, ToolRequirement
-from gseek.errors import ConfigError
+from gseek.errors import ConfigError, GseekError
 from gseek.execution import CommandPlan, ToolProbe, ToolResolver
 from gseek.model import AlignmentRecord, DistanceRecord, IndexRef
 from gseek.types import IndexScope, InputKind, JsonValue, OutputKind, Strand
 
 _PRINT_HIT = "print('q1\\tt1\\t100.0\\t4\\t0\\t0\\t0\\t4\\t4\\t0\\t1e-5\\t100.0')"
 
-_VERSION_PATTERN = re.compile(r"(\d+)\.(\d+)\.(\d+)")
-
-
-def tool_meets_minimum(binary: str, minimum: tuple[int, ...]) -> bool:
-    """True when *binary* resolves on PATH and reports a version >= *minimum*.
-
-    gseek refuses a tool older than the backend's ``min_version``
-    (``ToolVersionError``); real-tool tests use this to skip instead of
-    failing on a machine that has such a tool installed. The first ``x.y.z``
-    in the ``--version`` output is taken as the version.
-    """
-    path = shutil.which(binary)
-    if path is None:
-        return False
-    try:
-        completed = subprocess.run(
-            [path, "--version"], capture_output=True, text=True, timeout=60, check=False
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    match = _VERSION_PATTERN.search(completed.stdout + completed.stderr)
-    if match is None:
-        return False
-    return tuple(int(part) for part in match.groups()) >= tuple(minimum)
-
 
 def backend_ready(name: str) -> bool:
-    """True when every required tool of backend *name* is on PATH and not too old."""
+    """True when gseek's own probe accepts every tool backend *name* requires.
+
+    The probe asks each tool for its version the way its spec declares
+    (``version_args`` / ``version_pattern``) and applies the backend's
+    ``min_version``, so a machine whose tool is missing or too old makes the
+    real-tool tests skip instead of failing with ``ToolVersionError``. A
+    hand-written "--version must print x.y.z" check got this wrong for
+    minimap2 (``2.30``), mash (``2.3``) and bwa (no ``--version`` flag).
+    """
     try:
-        spec = gseek.get_backend(name).spec
+        adapter = gseek.get_backend(name)
     except ConfigError:
         return False
-    return all(
-        tool_meets_minimum(tool.binary, tool.min_version or (0, 0, 0))
-        for tool in spec.tools
-        if not tool.optional
-    )
+    try:
+        return adapter.probe(ToolResolver(), include_optional=False).ok
+    except GseekError:
+        return False
 
 
 class FakeAdapter(BaseAdapter):

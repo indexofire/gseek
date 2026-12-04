@@ -3,6 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
+from gseek.errors import UsageError
 from gseek.index import IndexPolicy, IndexStore, compute_index_key, default_cache_root
 from gseek.model import InputRef
 from gseek.types import InputKind
@@ -130,6 +133,14 @@ def test_lookup_ignores_hostile_artifact_patterns(tmp_path: Path) -> None:
     data["artifacts"] = ["index.txt"]
     index_json.write_text(json.dumps(data), encoding="utf-8")
     assert store.lookup("fake", key) is not None
+
+
+def test_gc_rejects_negative_budgets(tmp_path: Path) -> None:
+    store = IndexStore(root=tmp_path)
+    with pytest.raises(UsageError):
+        store.gc(max_bytes=-1)
+    with pytest.raises(UsageError):
+        store.gc(max_age_days=-1.0)
 
 
 def test_gc_dry_run_and_apply(tmp_path: Path) -> None:

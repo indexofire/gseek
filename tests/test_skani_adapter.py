@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from gseek.adapter import (
 )
 from gseek.adapters.skani import SkaniAdapter
 from gseek.errors import ParseError, UnsupportedFeatureError
+from gseek.index import IndexStore
 from gseek.model import IndexRef
 from gseek.types import IndexScope, InputKind, OutputKind
 
@@ -66,7 +68,7 @@ def test_spec_declares_skani_capabilities() -> None:
     assert spec.capabilities.index_scope is IndexScope.TARGET
     tool = next(tool for tool in spec.tools if tool.binary == "skani")
     assert tool.version_args == ("--version",)
-    assert tool.min_version == (0, 2, 0)
+    assert tool.min_version == (0, 4, 0)
 
 
 def test_plan_index_sketches_database(tmp_path: Path) -> None:
@@ -80,7 +82,7 @@ def test_plan_index_sketches_database(tmp_path: Path) -> None:
     )
     assert plan is not None
     assert plan.entry == "db"
-    assert plan.artifacts == ("db/index.db", "db/sketches.db", "db/markers.bin")
+    assert plan.artifacts == ("db/index.db*", "db/sketches.db*", "db/markers.bin*")
     argv = plan.commands[0].argv
     assert argv[:2] == ("skani", "sketch")
     assert argv[argv.index("-c") + 1] == "200"
@@ -257,3 +259,97 @@ def test_plan_index_still_rejects_unknown_params(tmp_path: Path) -> None:
             IndexRequest(target=(_targets(tmp_path),), params={"min_af_percent": 10}),
             PlanContext(workspace=tmp_path),
         )
+
+
+#: Files ``skani sketch -o db`` writes, as observed from the bioconda builds.
+_SKANI_LAYOUTS = {
+    "0.3": ("db/index.db", "db/markers.bin", "db/sketches.db"),
+    "0.4": (
+        "db/README.txt",
+        "db/index.db2",
+        "db/markers.bin",
+        "db/markers.bin2",
+        "db/sketches.db2",
+    ),
+}
+
+
+@pytest.mark.parametrize("version", sorted(_SKANI_LAYOUTS))
+def test_index_publish_accepts_either_sketch_layout(tmp_path: Path, version: str) -> None:
+    """skani 0.4 renamed its database files (index.db2, sketches.db2, markers.bin2).
+
+    The plan's artifact patterns are glob patterns the store requires to
+    match, so they must cover both layouts; with the pre-0.4 names every
+    index build on a current skani failed "index artifacts missing after
+    build". README.txt is documentation and stays untracked.
+    """
+    plan = SkaniAdapter().plan_index(
+        IndexRequest(target=(_targets(tmp_path),)),
+        PlanContext(workspace=tmp_path),
+    )
+    store = IndexStore(tmp_path / "cache")
+    key = "a" * 64
+    staging = store.new_staging("skani", key)
+    for relative in _SKANI_LAYOUTS[version]:
+        path = staging / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"payload")
+    store.publish(
+        staging,
+        adapter="skani",
+        key=key,
+        adapter_version="1",
+        entry=plan.entry,
+        artifacts=plan.artifacts,
+        source_sha256="b" * 64,
+        params={},
+        tool_versions={"skani": version},
+    )
+    # The patterns stay in index.json; the matched files are what gets hashed.
+    document = json.loads((store.path_for("skani", key) / "index.json").read_text())
+    expected = set(_SKANI_LAYOUTS[version]) - {"db/README.txt"}
+    assert set(document["artifact_hashes"]) == expected
+    # ... and the cache hit re-checks exactly those files.
+    assert store.lookup("skani", key) is not None
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("num_results", "--detailed"),
+        ("min_af", "--ci"),
+        ("both_min_af", "--detailed"),
+    ],
+)
+def test_distance_params_reject_option_like_values(tmp_path: Path, name: str, value: str) -> None:
+    request = DistanceRequest(
+        query=(_query(tmp_path),),
+        reference=(_targets(tmp_path),),
+        params={name: value},
+    )
+    with pytest.raises(UnsupportedFeatureError, match=name):
+        SkaniAdapter().plan_distance(request, _index(), PlanContext(workspace=tmp_path / "w"))
+
+
+@pytest.mark.parametrize("name", ["compression_factor", "marker_compression"])
+def test_index_params_reject_option_like_values(tmp_path: Path, name: str) -> None:
+    with pytest.raises(UnsupportedFeatureError, match=name):
+        SkaniAdapter().plan_index(
+            IndexRequest(target=(_targets(tmp_path),), params={name: "--help"}),
+            PlanContext(workspace=tmp_path / "idx"),
+        )
+
+
+def test_numeric_params_accept_real_numbers(tmp_path: Path) -> None:
+    plan = SkaniAdapter().plan_distance(
+        DistanceRequest(
+            query=(_query(tmp_path),),
+            reference=(_targets(tmp_path),),
+            params={"min_af": 0.5, "both_min_af": 0.5, "num_results": 10},
+        ),
+        _index(),
+        PlanContext(workspace=tmp_path / "w"),
+    )
+    argv = list(plan.commands[0].argv)
+    assert argv[argv.index("--min-af") + 1] == "0.5"
+    assert argv[argv.index("-n") + 1] == "10"

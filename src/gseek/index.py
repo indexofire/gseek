@@ -10,6 +10,7 @@ always complete.
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import threading
@@ -21,7 +22,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from gseek.errors import CacheError, IndexBuildError, IndexLockError, InputError
+from gseek.errors import CacheError, IndexBuildError, IndexLockError, InputError, UsageError
 from gseek.model import IndexRef, InputRef
 from gseek.provenance import (
     semantic_params,
@@ -883,6 +884,10 @@ class IndexStore:
         """Remove old/large indexes (oldest first); returns affected entries."""
         if not self.enabled:
             return ()
+        if max_bytes is not None and max_bytes < 0:
+            raise UsageError(f"max_bytes must be non-negative, got {max_bytes}")
+        if max_age_days is not None and (not math.isfinite(max_age_days) or max_age_days < 0):
+            raise UsageError(f"max_age_days must be a non-negative number, got {max_age_days}")
         now = time.time()
         entries = list(self.list_indexes())
         total = sum(entry.size_bytes for entry in entries)

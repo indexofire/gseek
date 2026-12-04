@@ -2,7 +2,7 @@
 
 **English** | [简体中文](https://indexofire.github.io/gseek/zh/api/)
 
-> Version: 0.10.6<br>
+> Version: 0.10.7<br>
 > Python: >=3.12<br>
 > Source: `src/gseek/`<br>
 > New users: read [Quickstart](quickstart.md) first.
@@ -27,7 +27,7 @@ All symbols below are importable from the top-level package:
 ```python
 import gseek
 
-gseek.__version__        # "0.10.6"
+gseek.__version__        # "0.10.7"
 gseek.ALIGNMENT_SCHEMA   # "gseek.alignment/1"
 gseek.DISTANCE_SCHEMA    # "gseek.distance/1"
 gseek.RUN_SCHEMA         # "gseek.run/1"
@@ -611,8 +611,8 @@ Schemas are versioned; breaking changes require a new schema string.
 
 ## 12. Stability and limits
 
-- `0.10.6` is the current release; pin it in production. Public API may still change before 1.0.
-- Pin `gseek==0.10.6` in production and keep a legacy path via
+- `0.10.7` is the current release; pin it in production. Public API may still change before 1.0.
+- Pin `gseek==0.10.7` in production and keep a legacy path via
   `gseek.compat` while migrating.
 - Backend coverage differs by tool; see the matrix at the top.
 - Manifest replay requires the same adapter/tool versions; environment changes
@@ -655,9 +655,11 @@ assembly.fna  HS55_1  ctg3    1250   1583 334   0       0
 | Primer limits | primers are at most 100 nt and at least half A/C/G/T; `max_mismatches` is at most a quarter of the shorter primer (never below 2) and `max_edits` at most that and 5, so an untrusted primer table cannot force a genome x primer scan |
 
 Primer tables are TSV (`name`, `forward`, `reverse`, optional `min_size`,
-`max_size`, `max_mismatches`) or `gseek.primers/1` JSON. The result document is
+`max_size`, `max_mismatches`, `max_edits`) or `gseek.primers/1` JSON. The result document is
 `gseek.ispcr/1`; every amplicon carries its product size, both primer sites and
-each primer's mismatch count, so a call can be audited without re-running.
+each primer's mismatch count, so a call can be audited without re-running. The
+document also records each pair's effective `max_mismatches`/`max_edits` and any
+run-wide size overrides (`min_size_override`/`max_size_override`).
 
 
 ## 14. Pairwise alignment

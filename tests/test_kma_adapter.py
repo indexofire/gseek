@@ -304,3 +304,24 @@ def test_parse_rejects_stream_input_explicitly(tmp_path: Path) -> None:
     )
     with pytest.raises(UnsupportedFeatureError, match="stream"):
         list(KmaAdapter().parse_align(ctx, iter(["# dummy"])))
+
+
+@pytest.mark.parametrize("name", ["k", "m", "hc", "orf", "cds", "min_length"])
+def test_index_params_reject_option_like_values(tmp_path: Path, name: str) -> None:
+    request = AlignRequest(
+        query=(_query(tmp_path),),
+        target=(_targets(tmp_path),),
+        params={name: "--help"},
+    )
+    with pytest.raises(UnsupportedFeatureError, match=name):
+        KmaAdapter().plan_align(request, _index(), PlanContext(workspace=tmp_path / "w"))
+
+
+def test_index_params_accept_integers_and_flags(tmp_path: Path) -> None:
+    request = AlignRequest(
+        query=(_query(tmp_path),),
+        target=(_targets(tmp_path),),
+        params={"k": 21, "m": 1, "hc": True, "orf": True, "cds": True, "min_length": 100},
+    )
+    plan = KmaAdapter().plan_align(request, _index(), PlanContext(workspace=tmp_path / "w"))
+    assert plan.commands

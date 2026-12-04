@@ -288,6 +288,22 @@ def sam_lines(
                 yield line_number, line
 
 
+def blast_strand(task: str, *, qstart: int, qend: int, sstart: int, send: int) -> Strand:
+    """Strand of a BLAST-family tabular row, by task.
+
+    ``blastn``, ``tblastn`` and ``tblastx`` report the nucleotide subject's
+    coordinates descending on the minus strand. ``blastx`` aligns a
+    nucleotide query against protein subjects, whose coordinates never
+    descend, so the query's frame (``qstart > qend``) is the only strand
+    signal there. ``blastp`` is protein against protein: no strand.
+    """
+    if task in {"blastx", "blastx-fast"}:
+        return Strand.MINUS if qstart > qend else Strand.PLUS
+    if task == "blastp":
+        return Strand.PLUS
+    return Strand.MINUS if sstart > send else Strand.PLUS
+
+
 def parse_sam_alignments(
     ctx: ParseContext,
     stream: Iterable[str] | None,
@@ -421,6 +437,7 @@ __all__ = [
     "SAM_CARRIED_TAGS",
     "CigarStats",
     "NumericParam",
+    "blast_strand",
     "check_numeric_params",
     "check_pattern_param",
     "finite_float",

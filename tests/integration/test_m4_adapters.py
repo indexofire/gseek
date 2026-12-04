@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import random
 import shutil
 from pathlib import Path
@@ -81,7 +82,7 @@ def test_sourmash_gather(tmp_path: Path) -> None:
     assert gseek.verify(result.manifest) == ()
 
 
-@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.2.0 not installed")
+@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.4.0 not installed")
 def test_skani_ani_and_index_reuse(tmp_path: Path) -> None:
     random.seed(20261026)
     sequence = "".join(random.choice("ACGT") for _ in range(5000))
@@ -107,6 +108,31 @@ def test_skani_ani_and_index_reuse(tmp_path: Path) -> None:
     assert second.index.cache_hit
 
 
+@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.4.0 not installed")
+def test_skani_index_artifacts_follow_the_installed_sketch_layout(tmp_path: Path) -> None:
+    """Whatever skani is installed (0.3 and 0.4 name their database files
+    differently), the published index is the database skani itself reads."""
+    random.seed(20261204)
+    sequence = "".join(random.choice("ACGT") for _ in range(5000))
+    target = tmp_path / "target.fa"
+    target.write_text(f">target\n{sequence}\n", encoding="utf-8")
+    query = tmp_path / "query.fa"
+    query.write_text(f">query\n{sequence[100:4900]}\n", encoding="utf-8")
+    store = IndexStore(tmp_path / "cache")
+    result = gseek.distance(backend="skani", query=query, reference=target, store=store)
+    assert result.index is not None and result.index.cache_hit is False
+    # index.json hashes the concrete files the declared patterns matched.
+    document = json.loads((store.path_for("skani", result.index.key) / "index.json").read_text())
+    hashed = set(document["artifact_hashes"])
+    assert "db/markers.bin" in hashed
+    assert any(path.startswith("db/index.db") for path in hashed)
+    assert any(path.startswith("db/sketches.db") for path in hashed)
+    # The cached entry round-trips: the second run reuses it for the same call.
+    again = gseek.distance(backend="skani", query=query, reference=target, store=store)
+    assert again.index is not None and again.index.cache_hit is True
+    assert again.records == result.records
+
+
 @pytest.mark.skipif(shutil.which("blastn") is None, reason="BLAST+ not installed")
 def test_replay_real_blast_manifest(tmp_path: Path) -> None:
     _, dna = _protein_files(tmp_path)
@@ -127,7 +153,7 @@ def test_replay_real_blast_manifest(tmp_path: Path) -> None:
     assert outcome.result_hash == first.manifest.result_hash
 
 
-@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.2.0 not installed")
+@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.4.0 not installed")
 def test_skani_index_params_end_to_end(tmp_path: Path) -> None:
     random.seed(20261027)
     sequence = "".join(random.choice("ACGT") for _ in range(5000))

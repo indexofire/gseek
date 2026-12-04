@@ -79,7 +79,7 @@ biological rules stay in the consumer.*
 ## Install
 
 ```bash
-pip install gseek==0.10.6
+pip install gseek==0.10.7
 gseek --version
 gseek doctor
 gseek backends --json

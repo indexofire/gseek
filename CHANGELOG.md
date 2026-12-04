@@ -6,31 +6,6 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Security
-- Numeric and enumerated adapter params are type- and range-checked before
-  planning (`NumericParam` / `check_numeric_params` / `check_pattern_param`
-  in `gseek.adapters.base`), so an option-like value such as
-  `"--no-self-hits"` raises `UnsupportedFeatureError` instead of reaching the
-  tool's argv: DIAMOND `evalue`/`max_targets`/`min_identity`/`query_cover`;
-  BLAST `evalue`/`max_targets`/`min_identity`/`culling_limit`/`max_hsps`/
-  `qcov_hsp_perc`/`word_size`/`strand`/`dust`/`seg`; BWA/BWA-MEM2 value
-  params, `algorithm`, `block_size`, `x`, and `H` (must start with `@`; a
-  bare path would make bwa read that file into the header); Bowtie 2
-  `score_min`; MUMmer `min_cluster`/`min_match`; mash
-  `k`/`sketch_size`/`seed`/`max_distance`; sourmash
-  `k`/`scaled`/`threshold`/`threshold_bp`/`num_results`. Values must be real
-  JSON numbers (`--param k=21`, not `k="21"`); BWA `block_size` also takes
-  a `K`/`M`/`G`-suffixed string (`"10M"`).
-
-- **`ispcr` primer limits**: `PrimerPair` (and so `read_primers`) rejects
-  primers longer than 100 nt (`MAX_PRIMER_LENGTH`) or with fewer than half
-  A/C/G/T bases, and caps `max_mismatches` at a quarter of the shorter primer
-  (minimum 2) and `max_edits` at that and 5 (`MAX_PRIMER_EDITS`); `ispcr`
-  checks run-wide budgets before scanning. A crafted primer table (e.g. a
-  100,000 nt or all-`N` primer) could otherwise stall a scan for hours.
-- The gapped pass verifies each candidate with one banded, early-abandoning
-  edit-distance matrix instead of one full matrix per span (same results).
-
 ### Fixed
 
 - `replay` resolves its default `base_dir` from the manifest's real
@@ -40,19 +15,51 @@ All notable changes to this project are documented here. The format follows
   never by the symlink target it resolves to. `strict_paths` stays
   opt-in: by default `verify` / `replay` read the paths a manifest
   records wherever they live.
-- **bwa / bwa-mem2 / skani**: `plan_index` no longer rejects parameters that
-  only the alignment or distance step uses (`secondary`, `read_group`,
-  `min_score` for bwa and bwa-mem2; `min_af`, `num_results`, `detailed` for
-  skani). The runner hands `plan_index` the whole parameter mapping by design
-  (adapters derive index settings from it), but these three validated it
-  against an index-only allowlist, so the first run of such a request — the
-  one that builds the index — failed with "unsupported … index parameters"
-  while every rerun with the cached index succeeded. Unknown keys are still
-  rejected, now as "unsupported BWA parameters" / "unsupported skani
-  parameters". Found while wiring bwa-mem2 into gside's read screening.
+- **blastx reverse frames were reported as `+`**: a nucleotide query aligned
+  to a protein subject in a reverse frame has `qstart > qend`, while the
+  protein coordinates never descend. BLAST and DIAMOND parsers read the strand
+  only from `sstart > send`, so every reverse-frame `blastx` hit came back as
+  plus-strand with sorted query coordinates. Both now pick the signal by task
+  (`qstart > qend` for blastx, `sstart > send` for nucleotide subjects,
+  always `+` for blastp).
+- **minimap2 `-H` is a bare switch**: the adapter emitted `-H <value>`, and
+  minimap2 read the value as another input file (`failed to open file '1'`).
+  `H: true` now produces a lone `-H`; non-boolean values are rejected.
+- **Bowtie 2 null optional params**: `{"max_hits": None}` or
+  `{"score_min": None}` kept the key, bypassed the adapter's default and emitted
+  `"None"` as an argv value (`-k None`, `--score-min None`). Null-valued
+  optional keys are dropped after validation; explicit nulls for non-nullable
+  numeric params are still rejected as before.
+- **`ispcr` short-primer false negatives**: the seed-and-verify scan used fewer
+  than `mismatches + 1` seeds when the primer was short (or mostly degenerate),
+  so a valid site whose mismatches hid every seed was silently missed. When the
+  pigeonhole guarantee cannot be met, the scanner now sweeps every position,
+  and the optional Rust accelerator is bypassed for those combinations (its
+  fixed 6 nt seed scheme cannot guarantee coverage there).
+- **`ispcr` result provenance, primer files and CLI JSON**: the
+  `gseek.ispcr/1` document now records each pair's effective `max_edits` and
+  any run-wide `min_size`/`max_size` overrides; primer files accept a
+  `max_edits` column/key and keep an explicit `min_size: 0`/`max_size: 0`
+  instead of replacing it with the defaults; multi-query JSON output keeps the
+  complete parameter set (including `--max-mismatches 0`) and counts a positive
+  pair once in the merged summary instead of once per query file.
+- **skani 0.4**: the adapter declared the pre-0.4 database files
+  (`db/index.db`, `db/sketches.db`) as index artifacts, so every index build
+  on skani >= 0.4 failed with "index artifacts missing after build" — 0.4
+  renamed them `index.db2` / `sketches.db2` / `markers.bin2` so older
+  binaries would not misread them. The declared artifacts are now patterns
+  that match either layout; the index key already carries the tool version,
+  so each binary only reuses sketches it wrote itself. Prebuilt databases
+  passed as `external_reference` were never affected. Found by the nightly
+  integration job once it could run.
+- **skani floor raised to 0.4.** The backend now requires skani >= 0.4 (what
+  bioconda ships and the nightly CI tests); older binaries are rejected with
+  the usual ToolVersionError. Pre-0.4 databases remain usable when passed as
+  `external_reference` — skani 0.4 converts them on load.
+
+## [0.10.7] - 2026-12-04
 
 ### Added
-
 - **`gseek.testing`**: parity and golden-fixture tooling for consumers and
   adapter authors. Golden fixtures carry a provenance header
   (`write_fixture` / `read_fixture` / `fixture_provenance`: tool, version,
@@ -66,6 +73,54 @@ All notable changes to this project are documented here. The format follows
   `gmlst_mummer_fields`) encode dev/compatibility.md §5.1 by name. Proven
   golden files for diamond (blastp/blastx), bowtie2 (unpaired, local `-k 5`)
   and fastani live under `tests/parity/golden/`.
+
+### Fixed
+- **bwa / bwa-mem2 / skani**: `plan_index` no longer rejects parameters that
+  only the alignment or distance step uses (`secondary`, `read_group`,
+  `min_score` for bwa and bwa-mem2; `min_af`, `num_results`, `detailed` for
+  skani). The runner hands `plan_index` the whole parameter mapping by design
+  (adapters derive index settings from it), but these three validated it
+  against an index-only allowlist, so the first run of such a request — the
+  one that builds the index — failed with "unsupported … index parameters"
+  while every rerun with the cached index succeeded. Unknown keys are still
+  rejected, now as "unsupported BWA parameters" / "unsupported skani
+  parameters". Found while wiring bwa-mem2 into gside's read screening.
+
+### Security
+- Numeric and enumerated adapter params are type- and range-checked before
+  planning (`NumericParam` / `check_numeric_params` / `check_pattern_param`
+  in `gseek.adapters.base`), so an option-like value such as
+  `"--no-self-hits"` raises `UnsupportedFeatureError` instead of reaching the
+  tool's argv: DIAMOND `evalue`/`max_targets`/`min_identity`/`query_cover`;
+  BLAST `evalue`/`max_targets`/`min_identity`/`culling_limit`/`max_hsps`/
+  `qcov_hsp_perc`/`word_size`/`strand`/`dust`/`seg`; BWA/BWA-MEM2 value
+  params, `algorithm`, `block_size`, `x`, and `H` (must start with `@`; a
+  bare path would make bwa read that file into the header); Bowtie 2
+  `score_min`; MUMmer `min_cluster`/`min_match`; mash
+  `k`/`sketch_size`/`seed`/`max_distance`; sourmash
+  `k`/`scaled`/`threshold`/`threshold_bp`/`num_results`; minimap2
+  `k`/`w`/`f`/`g`/`G`/`A`/`B`/`O`/`E`/`z`/`s`/`N`/`p`/`m`/`n`/`r`/`e`/`U`/`K`/`I`
+  and the `cigar`/`md`/`eqx`/`H` switches; KMA `k`/`m`/`min_length` and the
+  `hc`/`orf`/`cds` switches; skani
+  `min_af`/`both_min_af`/`num_results`/`compression_factor`/
+  `marker_compression` and the `detailed`/`ci`/`short_header` switches.
+  Values must be real JSON numbers (`--param k=21`, not `k="21"`); BWA
+  `block_size` and minimap2 size options also take a `K`/`M`/`G`-suffixed
+  string (`"10M"`), and minimap2 pair options take `"6,26"`.
+
+- **`ispcr` primer limits**: `PrimerPair` (and so `read_primers`) rejects
+  primers longer than 100 nt (`MAX_PRIMER_LENGTH`) or with fewer than half
+  A/C/G/T bases, and caps `max_mismatches` at a quarter of the shorter primer
+  (minimum 2) and `max_edits` at that and 5 (`MAX_PRIMER_EDITS`); `ispcr`
+  checks run-wide budgets before scanning. A crafted primer table (e.g. a
+  100,000 nt or all-`N` primer) could otherwise stall a scan for hours.
+- The gapped pass verifies each candidate with one banded, early-abandoning
+  edit-distance matrix instead of one full matrix per span (same results).
+- Both tightenings reject input that earlier releases accepted — over-long or
+  mostly degenerate primers, budgets above the caps, and numeric parameters
+  passed as strings or option-like values. Results are unchanged for every
+  input that remains valid, and the gapped `ispcr` pass got faster (a 100 nt
+  primer with `max_edits=5` on a 100 kb genome: 68 s -> 0.2 s).
 
 ## [0.10.6] - 2026-12-04
 

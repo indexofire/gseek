@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+import re
 from collections.abc import Iterable, Iterator, Mapping
 
 from gseek.adapter import (
@@ -15,6 +17,8 @@ from gseek.adapter import (
 )
 from gseek.adapters.base import (
     SAM_CARRIED_TAGS,
+    NumericParam,
+    check_numeric_params,
     float_or_none,
     iter_data_lines,
     parse_cigar,
@@ -30,7 +34,9 @@ from gseek.types import IndexScope, InputKind, JsonValue, OutputKind, Strand
 
 _PRESETS = ("sr", "map-ont", "map-hifi", "asm5", "asm10", "asm20")
 _TAG_WHITELIST = frozenset({"tp", "NM", "AS", "ms", "cg", "cs", "de", "rl"})
-_INDEX_FLAGS = {"k": "-k", "w": "-w", "H": "-H", "I": "-I"}
+#: ``-H`` is a bare switch (homopolymer-compressed k-mers), not a value option:
+#: emitting ``-H <value>`` makes minimap2 open the value as an input file.
+_INDEX_FLAGS = {"k": "-k", "w": "-w", "I": "-I"}
 _ALIGN_FLAGS = {
     "k": "-k",
     "w": "-w",
@@ -52,7 +58,6 @@ _ALIGN_FLAGS = {
     "U": "-U",
     "K": "-K",
     "I": "-I",
-    "H": "-H",
 }
 _ALLOWED_PARAMS = frozenset(
     {
@@ -63,11 +68,37 @@ _ALLOWED_PARAMS = frozenset(
         "cs",
         "md",
         "eqx",
+        "H",
         "threads",
         *_ALIGN_FLAGS,
     }
 )
 _OUTPUT_FORMATS = frozenset({"paf", "sam"})
+_BOOLEAN_PARAMS = frozenset({"cigar", "md", "eqx", "H"})
+_CS_MODES = frozenset({"short", "long"})
+_INTEGER_PARAMS = {
+    "k": NumericParam(integer=True, minimum=1, maximum=28),
+    "w": NumericParam(integer=True, minimum=1),
+    "A": NumericParam(integer=True, minimum=0),
+    "B": NumericParam(integer=True, minimum=0),
+    "s": NumericParam(integer=True, minimum=0),
+    "N": NumericParam(integer=True, minimum=0),
+    "n": NumericParam(integer=True, minimum=1),
+    "m": NumericParam(integer=True, minimum=0),
+}
+_FLOAT_PARAMS = {
+    "f": NumericParam(minimum=0, maximum=1),
+    "p": NumericParam(minimum=0, maximum=1),
+}
+#: Options that take an integer with an optional k/M/G suffix. ``e`` is a
+#: legacy passthrough; validating it as a size still keeps option-like strings
+#: off the command line.
+_SIZE_PARAMS = frozenset({"g", "G", "I", "K", "e"})
+#: Options that take one or two comma-separated numbers (also suffixed).
+_PAIR_PARAMS = frozenset({"O", "E", "z", "r", "U"})
+_SIZE_TOKEN = r"\d+(?:\.\d+)?[kKmMgG]?"
+_SIZE_PATTERN = re.compile(_SIZE_TOKEN)
+_PAIR_PATTERN = re.compile(rf"{_SIZE_TOKEN}(?:,{_SIZE_TOKEN})?")
 #: minimap2's SAM carries the PAF columns as tags; keep the ones consumers
 #: use for record provenance beyond the shared NM/AS/MD set.
 _SAM_CARRIED_TAGS: tuple[str, ...] = (*SAM_CARRIED_TAGS, "tp", "ms", "cm", "de", "rl")
@@ -112,6 +143,8 @@ class Minimap2Adapter(BaseAdapter):
         for key in _INDEX_FLAGS:
             if key in params and params[key] is not None:
                 result[key] = params[key]
+        if params.get("H") is True:
+            result["H"] = True
         return result
 
     def plan_index(self, request: IndexRequest, ctx: PlanContext) -> IndexPlan:
@@ -122,6 +155,8 @@ class Minimap2Adapter(BaseAdapter):
         merged = merge_fasta(request.target, index_dir / "targets.fasta", on_duplicate="allow")
         index_path = index_dir / "targets.mmi"
         argv: list[str] = ["minimap2", "-x", preset]
+        if params.get("H") is True:
+            argv.append("-H")
         for key, flag in _INDEX_FLAGS.items():
             if key in params and params[key] is not None:
                 argv.extend([flag, str(params[key])])
@@ -188,6 +223,8 @@ class Minimap2Adapter(BaseAdapter):
             argv.append("--MD")
         if params.get("eqx"):
             argv.append("--eqx")
+        if params.get("H") is True:
+            argv.append("-H")
         for key, flag in _ALIGN_FLAGS.items():
             if key in params and params[key] is not None:
                 argv.extend([flag, str(params[key])])
@@ -361,6 +398,46 @@ def _require_preset(params: Mapping[str, JsonValue]) -> str:
     return preset
 
 
+def _validate_flag_params(params: Mapping[str, JsonValue]) -> None:
+    for name in _BOOLEAN_PARAMS:
+        if name not in params or params[name] is None:
+            continue
+        value = params[name]
+        if not isinstance(value, bool):
+            raise UnsupportedFeatureError(
+                f"minimap2 {name} must be a boolean, got {value!r}",
+                context={"backend": "minimap2", name: repr(value)},
+            )
+    cs = params.get("cs")
+    if cs is None or cs is False:
+        return
+    if cs is not True and (not isinstance(cs, str) or cs not in _CS_MODES):
+        raise UnsupportedFeatureError(
+            f"minimap2 cs must be true, 'short' or 'long', got {cs!r}",
+            context={"backend": "minimap2", "cs": repr(cs)},
+        )
+
+
+def _validate_sized_params(
+    params: Mapping[str, JsonValue], names: frozenset[str], pattern: re.Pattern[str]
+) -> None:
+    for name in names:
+        if name not in params or params[name] is None:
+            continue
+        value = params[name]
+        if isinstance(value, bool):
+            valid = False
+        elif isinstance(value, (int, float)):
+            valid = math.isfinite(value) and value >= 0
+        else:
+            valid = isinstance(value, str) and pattern.fullmatch(value) is not None
+        if not valid:
+            raise UnsupportedFeatureError(
+                f"minimap2 {name} must be a non-negative number, got {value!r}",
+                context={"backend": "minimap2", name: repr(value)},
+            )
+
+
 def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
     unknown = set(params) - _ALLOWED_PARAMS
     if unknown:
@@ -375,6 +452,11 @@ def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
             f" expected one of {sorted(_OUTPUT_FORMATS)}",
             context={"output_format": output_format},
         )
+    _validate_flag_params(params)
+    check_numeric_params(params, _INTEGER_PARAMS, backend="minimap2")
+    check_numeric_params(params, _FLOAT_PARAMS, backend="minimap2")
+    _validate_sized_params(params, _SIZE_PARAMS, _SIZE_PATTERN)
+    _validate_sized_params(params, _PAIR_PARAMS, _PAIR_PATTERN)
     return {str(key): value for key, value in params.items()}
 
 
