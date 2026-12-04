@@ -223,10 +223,17 @@ def _validate_request(request: DistanceRequest) -> None:
 
 
 def _validate_index_params(params: Mapping[str, JsonValue]) -> None:
-    unknown = set(params) - _ALLOWED_INDEX_PARAMS
+    """``plan_index`` receives every parameter; reject only unknown keys.
+
+    Distance-only keys (``min_af``, ``num_results``, …) are legal here: the
+    runner hands ``plan_index`` the whole mapping, and one request must behave
+    the same whether this call sketches the database (cold cache) or only the
+    distance step runs (warm cache).
+    """
+    unknown = set(params) - (_ALLOWED_INDEX_PARAMS | _ALLOWED_DISTANCE_PARAMS)
     if unknown:
         raise UnsupportedFeatureError(
-            f"unsupported skani index parameters: {sorted(unknown)}",
+            f"unsupported skani parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
 

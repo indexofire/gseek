@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 import gseek
+from conftest import backend_ready
 from gseek.index import IndexStore
 from gseek.provenance import alignment_result_hash, distance_result_hash
 from gseek.types import JsonValue
@@ -68,6 +69,9 @@ def test_replay_matrix(
     missing = [tool for tool in requirements if shutil.which(tool) is None]
     if missing:
         pytest.skip(f"missing tools: {', '.join(missing)}")
+    if not backend_ready(backend):
+        # Present but older than the backend's min_version: gseek would refuse it.
+        pytest.skip(f"{backend} tool chain too old for gseek")
 
     query = replay_dataset / "query.fa"
     targets = (replay_dataset / "target1.fa", replay_dataset / "target2.fa")

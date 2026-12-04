@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **bwa / bwa-mem2 / skani**: `plan_index` no longer rejects parameters that
+  only the alignment or distance step uses (`secondary`, `read_group`,
+  `min_score` for bwa and bwa-mem2; `min_af`, `num_results`, `detailed` for
+  skani). The runner hands `plan_index` the whole parameter mapping by design
+  (adapters derive index settings from it), but these three validated it
+  against an index-only allowlist, so the first run of such a request — the
+  one that builds the index — failed with "unsupported … index parameters"
+  while every rerun with the cached index succeeded. Unknown keys are still
+  rejected, now as "unsupported BWA parameters" / "unsupported skani
+  parameters". Found while wiring bwa-mem2 into gside's read screening.
+
 ### Added
 - **`gseek.testing`**: parity and golden-fixture tooling for consumers and
   adapter authors. Golden fixtures carry a provenance header
