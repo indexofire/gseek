@@ -6,8 +6,36 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Security
+## [0.10.7] - 2026-12-04
 
+### Added
+- **`gseek.testing`**: parity and golden-fixture tooling for consumers and
+  adapter authors. Golden fixtures carry a provenance header
+  (`write_fixture` / `read_fixture` / `fixture_provenance`: tool, version,
+  command); `compare_records` lines records up with expected rows by
+  `key_fields` and reports matched / missing / unexpected / per-field diffs
+  (`ParityReport.assert_ok` names the first drift); `to_golden` regenerates
+  expected rows from records; `shadow` compares a legacy callable with gseek
+  records. Consumer formula libraries (`gside_blast_fields`,
+  `gside_paf_fields`, `gspec_blast_fields`, `gspec_paf_fields`,
+  `gmlst_blast_fields`, `gmlst_paf_fields`, `gmlst_kma_fields`,
+  `gmlst_mummer_fields`) encode dev/compatibility.md §5.1 by name. Proven
+  golden files for diamond (blastp/blastx), bowtie2 (unpaired, local `-k 5`)
+  and fastani live under `tests/parity/golden/`.
+
+### Fixed
+- **bwa / bwa-mem2 / skani**: `plan_index` no longer rejects parameters that
+  only the alignment or distance step uses (`secondary`, `read_group`,
+  `min_score` for bwa and bwa-mem2; `min_af`, `num_results`, `detailed` for
+  skani). The runner hands `plan_index` the whole parameter mapping by design
+  (adapters derive index settings from it), but these three validated it
+  against an index-only allowlist, so the first run of such a request — the
+  one that builds the index — failed with "unsupported … index parameters"
+  while every rerun with the cached index succeeded. Unknown keys are still
+  rejected, now as "unsupported BWA parameters" / "unsupported skani
+  parameters". Found while wiring bwa-mem2 into gside's read screening.
+
+### Security
 - Numeric and enumerated adapter params are type- and range-checked before
   planning (`NumericParam` / `check_numeric_params` / `check_pattern_param`
   in `gseek.adapters.base`), so an option-like value such as
@@ -31,35 +59,11 @@ All notable changes to this project are documented here. The format follows
   100,000 nt or all-`N` primer) could otherwise stall a scan for hours.
 - The gapped pass verifies each candidate with one banded, early-abandoning
   edit-distance matrix instead of one full matrix per span (same results).
-
-### Fixed
-
-- **bwa / bwa-mem2 / skani**: `plan_index` no longer rejects parameters that
-  only the alignment or distance step uses (`secondary`, `read_group`,
-  `min_score` for bwa and bwa-mem2; `min_af`, `num_results`, `detailed` for
-  skani). The runner hands `plan_index` the whole parameter mapping by design
-  (adapters derive index settings from it), but these three validated it
-  against an index-only allowlist, so the first run of such a request — the
-  one that builds the index — failed with "unsupported … index parameters"
-  while every rerun with the cached index succeeded. Unknown keys are still
-  rejected, now as "unsupported BWA parameters" / "unsupported skani
-  parameters". Found while wiring bwa-mem2 into gside's read screening.
-
-### Added
-
-- **`gseek.testing`**: parity and golden-fixture tooling for consumers and
-  adapter authors. Golden fixtures carry a provenance header
-  (`write_fixture` / `read_fixture` / `fixture_provenance`: tool, version,
-  command); `compare_records` lines records up with expected rows by
-  `key_fields` and reports matched / missing / unexpected / per-field diffs
-  (`ParityReport.assert_ok` names the first drift); `to_golden` regenerates
-  expected rows from records; `shadow` compares a legacy callable with gseek
-  records. Consumer formula libraries (`gside_blast_fields`,
-  `gside_paf_fields`, `gspec_blast_fields`, `gspec_paf_fields`,
-  `gmlst_blast_fields`, `gmlst_paf_fields`, `gmlst_kma_fields`,
-  `gmlst_mummer_fields`) encode dev/compatibility.md §5.1 by name. Proven
-  golden files for diamond (blastp/blastx), bowtie2 (unpaired, local `-k 5`)
-  and fastani live under `tests/parity/golden/`.
+- Both tightenings reject input that earlier releases accepted — over-long or
+  mostly degenerate primers, budgets above the caps, and numeric parameters
+  passed as strings or option-like values. Results are unchanged for every
+  input that remains valid, and the gapped `ispcr` pass got faster (a 100 nt
+  primer with `max_edits=5` on a 100 kb genome: 68 s -> 0.2 s).
 
 ## [0.10.6] - 2026-12-04
 
