@@ -329,6 +329,13 @@ def test_parser_filters_target_ids(tmp_path: Path) -> None:
     assert [record.target_id for record in records] == ["arcC_2"]
 
 
+def test_parser_rejects_out_of_range_coordinates_with_line_context(tmp_path: Path) -> None:
+    with pytest.raises(ParseError) as exc_info:
+        _parse([_row(qstart="0")], tmp_path=tmp_path)
+    assert exc_info.value.line_number == 1
+    assert "query_start" in str(exc_info.value)
+
+
 def test_parser_rejects_malformed_rows(tmp_path: Path) -> None:
     with pytest.raises(ParseError):
         _parse(["too\tfew\tfields"], tmp_path=tmp_path)
@@ -649,3 +656,39 @@ def test_parse_blastx_reverse_frame_is_minus_strand(tmp_path: Path) -> None:
     assert record.strand is Strand.MINUS
     assert (record.query_start, record.query_end) == (3, 303)
     assert (record.target_start, record.target_end) == (0, 100)
+
+
+def test_seg_and_dust_null_use_defaults_and_reject_option_like_values(tmp_path: Path) -> None:
+    adapter = BlastAdapter()
+    plan = adapter.plan_align(
+        AlignRequest(
+            query=(_query(tmp_path),),
+            target=(_targets(tmp_path),),
+            params={"task": "blastp", "seg": None},
+        ),
+        None,
+        PlanContext(workspace=tmp_path / "work"),
+    )
+    argv = plan.commands[0].argv
+    assert argv[argv.index("-seg") + 1] == "no"
+
+    with pytest.raises(UnsupportedFeatureError, match="seg"):
+        adapter.plan_align(
+            AlignRequest(
+                query=(_query(tmp_path),),
+                target=(_targets(tmp_path),),
+                params={"task": "blastp", "seg": "--help"},
+            ),
+            None,
+            PlanContext(workspace=tmp_path / "work"),
+        )
+    with pytest.raises(UnsupportedFeatureError, match="dust"):
+        adapter.plan_align(
+            AlignRequest(
+                query=(_query(tmp_path),),
+                target=(_targets(tmp_path),),
+                params={"task": "blastn", "dust": "--help"},
+            ),
+            None,
+            PlanContext(workspace=tmp_path / "work"),
+        )

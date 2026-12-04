@@ -10,11 +10,12 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from gseek.adapter import AlignRequest
-from gseek.errors import ParseError, UnsupportedFeatureError
+from gseek.errors import InputError, ParseError, UnsupportedFeatureError
 from gseek.model import AlignmentRecord
 from gseek.types import JsonValue, Strand
 
@@ -288,6 +289,27 @@ def sam_lines(
                 yield line_number, line
 
 
+@contextmanager
+def alignment_record_context(
+    *, path: str | None, line_number: int | None, raw_line: str
+) -> Iterator[None]:
+    """Turn model validation errors for one parsed alignment row into ParseError.
+
+    Adapters build normalized records from untrusted tool output; an
+    out-of-range coordinate would otherwise surface as a bare ``InputError``
+    with no path/line, unlike every other parse failure.
+    """
+    try:
+        yield
+    except InputError as exc:
+        raise ParseError(
+            f"invalid alignment record: {exc}",
+            path=path,
+            line_number=line_number,
+            raw_line=raw_line,
+        ) from exc
+
+
 def blast_strand(task: str, *, qstart: int, qend: int, sstart: int, send: int) -> Strand:
     """Strand of a BLAST-family tabular row, by task.
 
@@ -321,9 +343,9 @@ def parse_sam_alignments(
     """
     if not isinstance(ctx.request, AlignRequest):  # pragma: no cover
         raise ParseError("alignment parser received a non-alignment request")
-    secondary_mode = str(ctx.request.params.get("secondary", "no")).lower()
     target_filter = ctx.request.target_filter
     target_lengths: dict[str, int] = {}
+    path = str(ctx.plan.result_files[0]) if ctx.plan.result_files else None
 
     for line_number, line in sam_lines(ctx, stream):
         if line.startswith("@"):
@@ -410,33 +432,35 @@ def parse_sam_alignments(
         for key in carried_tags:
             if key in tags:
                 record_tags[key] = tags[key]
-        yield AlignmentRecord(
-            query_id=fields[0],
-            target_id=target_id,
-            query_length=query_length,
-            target_length=target_lengths.get(target_id),
-            query_start=query_start,
-            query_end=query_end,
-            target_start=target_start,
-            target_end=target_end,
-            strand=strand,
-            identity=identity,
-            aligned_length=stats.aligned_columns,
-            matches=stats.matches or None,
-            gap_count=stats.gap_count,
-            gap_openings=stats.gap_openings,
-            mapq=mapq,
-            score=score,
-            is_primary=is_primary,
-            is_supplementary=is_supplementary,
-            tags=record_tags,
-        )
+        with alignment_record_context(path=path, line_number=line_number, raw_line=line):
+            yield AlignmentRecord(
+                query_id=fields[0],
+                target_id=target_id,
+                query_length=query_length,
+                target_length=target_lengths.get(target_id),
+                query_start=query_start,
+                query_end=query_end,
+                target_start=target_start,
+                target_end=target_end,
+                strand=strand,
+                identity=identity,
+                aligned_length=stats.aligned_columns,
+                matches=stats.matches or None,
+                gap_count=stats.gap_count,
+                gap_openings=stats.gap_openings,
+                mapq=mapq,
+                score=score,
+                is_primary=is_primary,
+                is_supplementary=is_supplementary,
+                tags=record_tags,
+            )
 
 
 __all__ = [
     "SAM_CARRIED_TAGS",
     "CigarStats",
     "NumericParam",
+    "alignment_record_context",
     "blast_strand",
     "check_numeric_params",
     "check_pattern_param",

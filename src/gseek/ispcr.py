@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import csv
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
@@ -118,9 +119,27 @@ def _mismatch_cap(primer: str) -> int:
     return max(DEFAULT_MAX_MISMATCHES, len(primer) // 4)
 
 
+def _gapped_seed_count(primer: str) -> int:
+    """Searchable disjoint 6 nt seeds the gapped pass actually uses."""
+    count = 0
+    for offset in range(0, max(1, len(primer) - _MIN_SEED + 1), _MIN_SEED):
+        seed = primer[offset : offset + _MIN_SEED]
+        if len(seed) == _MIN_SEED and all(base in "ACGT" for base in seed):
+            count += 1
+    return count
+
+
 def _edit_cap(primer: str) -> int:
-    """Largest edit budget allowed for ``primer``."""
-    return min(MAX_PRIMER_EDITS, _mismatch_cap(primer))
+    """Largest edit budget whose seed guarantee still holds for ``primer``.
+
+    Each edit can disrupt at most one disjoint 6 nt seed; with at least
+    ``edits + 1`` searchable seeds, one seed stays exact and the site is found.
+    """
+    return min(
+        MAX_PRIMER_EDITS,
+        _mismatch_cap(primer),
+        max(0, _gapped_seed_count(primer) - 1),
+    )
 
 
 def _check_budgets(pair: PrimerPair, mismatches: int, edits: int) -> None:
@@ -481,15 +500,51 @@ def ispcr_backend() -> str:
     return "rust" if _FAST_MODULE else "python"
 
 
-def _scanner_covers(primer: str, mismatches: int, max_edits: int) -> bool:
-    """Whether the optional scanner's disjoint 6 nt seeds guarantee a hit.
+#: Keep in sync with ``Q`` in ``rust/ispcr/src/lib.rs``. The accelerator also
+#: exports ``SEED_LENGTH``; the fallback keeps older wheels working.
+_RUST_SEED_LENGTH = 8
 
-    The Rust accelerator indexes ``len(primer) // 6`` disjoint seeds. With
-    fewer seeds than the budget + 1, a tolerated site can hide every seed; the
-    Python scanner handles that case with a full sweep, so the accelerator must
-    stay out of the way.
+
+def _seed_count(primer: str, seed_length: int, offsets: Iterable[int]) -> int:
+    """Searchable seeds among fixed offsets (ACGT only, full width)."""
+    count = 0
+    for offset in offsets:
+        seed = primer[offset : offset + seed_length]
+        if len(seed) == seed_length and all(base in "ACGT" for base in seed):
+            count += 1
+    return count
+
+
+def _rust_seed_counts(primer: str, seed_length: int) -> tuple[int, int]:
+    """Searchable hamming/gapped seed counts for the Rust scanner's offsets."""
+    length = len(primer)
+    if length < seed_length:
+        return 0, 0
+    hamming_count = max(1, length // seed_length)
+    hamming_offsets = [
+        index * (length - seed_length) // hamming_count for index in range(hamming_count)
+    ]
+    gapped_offsets = range(0, length - seed_length + 1, seed_length)
+    return (
+        _seed_count(primer, seed_length, hamming_offsets),
+        _seed_count(primer, seed_length, gapped_offsets),
+    )
+
+
+def _scanner_covers(primer: str, mismatches: int, max_edits: int) -> bool:
+    """Whether the optional scanner can verify this primer/budget combination.
+
+    The Rust accelerator indexes disjoint 8 nt seeds and has no full-sweep
+    fallback. With fewer searchable seeds than the relevant budget + 1, a
+    tolerated site can hide every seed; the Python scanner handles that case,
+    so the accelerator must stay out of the way.
     """
-    return len(primer) // _MIN_SEED >= max(mismatches, max_edits) + 1
+    seed_length = int(getattr(_FAST_MODULE, "SEED_LENGTH", _RUST_SEED_LENGTH))
+    hamming_seeds, gapped_seeds = _rust_seed_counts(primer, seed_length)
+    limit = min(mismatches, len(primer))
+    if hamming_seeds < limit + 1:
+        return False
+    return max_edits == 0 or gapped_seeds >= max_edits + 1
 
 
 def _all_sites(
@@ -826,7 +881,13 @@ def read_primers(path: Path) -> tuple[PrimerPair, ...]:
         )
     text = Path(path).read_text(encoding="utf-8")
     if text.lstrip().startswith("{"):
-        payload: Any = json.loads(text)
+        try:
+            payload: Any = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise UsageError(
+                f"primer file {path} is not valid JSON: {exc}",
+                context={"file": str(path)},
+            ) from exc
         if not isinstance(payload, dict):
             raise UsageError(f"primer file {path} must be a JSON object")
         schema = payload.get("schema", PRIMERS_SCHEMA)
@@ -838,7 +899,15 @@ def read_primers(path: Path) -> tuple[PrimerPair, ...]:
         entries = payload.get("primers")
         if not isinstance(entries, list) or not entries:
             raise UsageError(f"primer file {path} carries no primers")
-        pairs = tuple(_primer_from_mapping(dict(entry), source=str(path)) for entry in entries)
+        converted: list[PrimerPair] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise UsageError(
+                    f"primer file {path} has a non-object primer entry: {entry!r}",
+                    context={"file": str(path)},
+                )
+            converted.append(_primer_from_mapping(entry, source=str(path)))
+        pairs = tuple(converted)
     else:
         rows = list(csv.DictReader(text.splitlines(), delimiter="\t"))
         if not rows:

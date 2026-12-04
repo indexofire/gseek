@@ -24,6 +24,7 @@ from gseek.adapter import (
 )
 from gseek.adapters.base import (
     NumericParam,
+    alignment_record_context,
     blast_strand,
     check_numeric_params,
     finite_float,
@@ -266,26 +267,27 @@ class DiamondAdapter(BaseAdapter):
             if target_filter is not None and sseqid not in target_filter:
                 continue
             strand = blast_strand(task, qstart=qstart, qend=qend, sstart=sstart, send=send)
-            yield AlignmentRecord(
-                query_id=fields[0],
-                target_id=sseqid,
-                query_length=qlen,
-                target_length=slen,
-                query_start=min(qstart, qend) - 1,
-                query_end=max(qstart, qend),
-                target_start=min(sstart, send) - 1,
-                target_end=max(sstart, send),
-                strand=strand,
-                identity=pident,
-                aligned_length=length,
-                matches=max(0, length - mismatch - gaps),
-                mismatches=mismatch,
-                gap_count=gaps,
-                gap_openings=gapopen,
-                evalue=evalue,
-                bit_score=bitscore,
-                tags={"identity_method": "diamond_pident"},
-            )
+            with alignment_record_context(path=path, line_number=line_number, raw_line=line):
+                yield AlignmentRecord(
+                    query_id=fields[0],
+                    target_id=sseqid,
+                    query_length=qlen,
+                    target_length=slen,
+                    query_start=min(qstart, qend) - 1,
+                    query_end=max(qstart, qend),
+                    target_start=min(sstart, send) - 1,
+                    target_end=max(sstart, send),
+                    strand=strand,
+                    identity=pident,
+                    aligned_length=length,
+                    matches=max(0, length - mismatch - gaps),
+                    mismatches=mismatch,
+                    gap_count=gaps,
+                    gap_openings=gapopen,
+                    evalue=evalue,
+                    bit_score=bitscore,
+                    tags={"identity_method": "diamond_pident"},
+                )
 
 
 ADAPTER = DiamondAdapter

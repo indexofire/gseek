@@ -15,6 +15,7 @@ from gseek.adapter import (
 )
 from gseek.adapters.base import (
     NumericParam,
+    alignment_record_context,
     check_numeric_params,
     finite_float,
     iter_data_lines,
@@ -212,22 +213,23 @@ class MummerAdapter(BaseAdapter):
             query_id = fields[12].strip()
             if target_filter is not None and target_id not in target_filter:
                 continue
-            yield AlignmentRecord(
-                query_id=query_id,
-                target_id=target_id,
-                query_length=lenq,
-                target_length=lenr,
-                query_start=min(s2, e2) - 1,
-                query_end=max(s2, e2),
-                target_start=min(s1, e1) - 1,
-                target_end=max(s1, e1),
-                strand=Strand.MINUS if s2 > e2 else Strand.PLUS,
-                identity=identity,
-                aligned_length=len1,
-                target_coverage=covr / 100.0,
-                query_coverage=covq / 100.0,
-                tags={"identity_method": "mummer_coords"},
-            )
+            with alignment_record_context(path=path, line_number=line_number, raw_line=line):
+                yield AlignmentRecord(
+                    query_id=query_id,
+                    target_id=target_id,
+                    query_length=lenq,
+                    target_length=lenr,
+                    query_start=min(s2, e2) - 1,
+                    query_end=max(s2, e2),
+                    target_start=min(s1, e1) - 1,
+                    target_end=max(s1, e1),
+                    strand=Strand.MINUS if s2 > e2 else Strand.PLUS,
+                    identity=identity,
+                    aligned_length=len1,
+                    target_coverage=covr / 100.0,
+                    query_coverage=covq / 100.0,
+                    tags={"identity_method": "mummer_coords"},
+                )
 
 
 def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:

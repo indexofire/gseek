@@ -40,9 +40,12 @@ one you want to link against.
 
 `SiteScanner(haystack).sites(primer, max_mismatches, max_edits)` returns
 `(position, substitutions, span, insertions, deletions)` tuples — exactly the
-site records the Python engine produces. `tests/test_ispcr.py` pins that parity
-(and skips when the accelerator is not installed), so the accelerator stays a
-performance knob and never a behaviour change.
+site records the Python engine produces. Short primers and budgets that cannot
+leave a clean 8 nt seed fall back to a full sweep, and `gseek.ispcr` bypasses
+the scanner for combinations where its seed guarantees still cannot hold.
+`tests/test_ispcr.py` pins that parity (and skips when the accelerator is not
+installed), so the accelerator stays a performance knob and never a behaviour
+change.
 
 ## Why q = 8
 

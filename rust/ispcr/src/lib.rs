@@ -79,7 +79,11 @@ impl QGramIndex {
 
 /// Banded, unit-cost edit distance between a primer and a subject window.
 /// Returns `(distance, substitutions, insertions, deletions)`.
-fn edit_distance(primer: &[u8], target: &[u8], budget: usize) -> Option<(usize, usize, usize, usize)> {
+fn edit_distance(
+    primer: &[u8],
+    target: &[u8],
+    budget: usize,
+) -> Option<(usize, usize, usize, usize)> {
     let n = primer.len();
     let m = target.len();
     if n.abs_diff(m) > budget {
@@ -220,19 +224,28 @@ impl SiteScanner {
         self.gapped_sites(primer, max_edits)
     }
 
-    fn hamming_sites(&self, primer: &[u8], max_mismatches: usize) -> Vec<(usize, usize, usize, usize, usize)> {
+    fn hamming_sites(
+        &self,
+        primer: &[u8],
+        max_mismatches: usize,
+    ) -> Vec<(usize, usize, usize, usize, usize)> {
         let length = primer.len();
-        if length < Q {
+        if length == 0 || self.haystack.len() < length {
             return Vec::new();
+        }
+        if length < Q {
+            return self.hamming_full_scan(primer, max_mismatches);
         }
         let seeds = length / Q; // disjoint seeds, at least one survives `seeds-1` mismatches
         let seed_count = seeds.max(1);
         let mut candidates: Vec<usize> = Vec::new();
+        let mut usable_seeds = 0usize;
         for seed_index in 0..seed_count {
             let offset = seed_index * (length - Q) / seed_count.max(1);
             let Some(code) = encode_qmer(primer, offset) else {
                 continue;
             };
+            usable_seeds += 1;
             let span = self.haystack.len() - length;
             self.index.for_each(code, |position| {
                 if position >= offset && position - offset <= span {
@@ -240,31 +253,65 @@ impl SiteScanner {
                 }
             });
         }
+        // With fewer than mismatches+1 searchable seeds, a tolerated site can
+        // hide every seed; sweep the contig instead of returning a false
+        // negative (the Python engine does the same).
+        if usable_seeds < max_mismatches + 1 {
+            return self.hamming_full_scan(primer, max_mismatches);
+        }
         candidates.sort_unstable();
         candidates.dedup();
         let mut found: Vec<(usize, usize, usize, usize, usize)> = Vec::new();
         for start in candidates {
-            let mut substitutions = 0usize;
-            let mut over = false;
-            for offset in 0..length {
-                if primer[offset] != self.haystack[start + offset] {
-                    substitutions += 1;
-                    if substitutions > max_mismatches {
-                        over = true;
-                        break;
-                    }
-                }
-            }
-            if !over {
+            if let Some(substitutions) = self.hamming_at(primer, start, max_mismatches) {
                 found.push((start, substitutions, length, 0, 0));
             }
         }
         found
     }
 
-    fn gapped_sites(&self, primer: &[u8], max_edits: usize) -> Vec<(usize, usize, usize, usize, usize)> {
+    fn hamming_full_scan(
+        &self,
+        primer: &[u8],
+        max_mismatches: usize,
+    ) -> Vec<(usize, usize, usize, usize, usize)> {
         let length = primer.len();
-        let span_limit = self.haystack.len().saturating_sub(length.saturating_sub(max_edits));
+        let mut found = Vec::new();
+        for start in 0..=self.haystack.len() - length {
+            if let Some(substitutions) = self.hamming_at(primer, start, max_mismatches) {
+                found.push((start, substitutions, length, 0, 0));
+            }
+        }
+        found
+    }
+
+    fn hamming_at(&self, primer: &[u8], start: usize, max_mismatches: usize) -> Option<usize> {
+        let mut substitutions = 0usize;
+        for (offset, base) in primer.iter().enumerate() {
+            if *base != self.haystack[start + offset] {
+                substitutions += 1;
+                if substitutions > max_mismatches {
+                    return None;
+                }
+            }
+        }
+        Some(substitutions)
+    }
+
+    fn gapped_sites(
+        &self,
+        primer: &[u8],
+        max_edits: usize,
+    ) -> Vec<(usize, usize, usize, usize, usize)> {
+        let length = primer.len();
+        // The q-gram reads Q bytes; a shorter primer has no searchable seed.
+        if length < Q {
+            return Vec::new();
+        }
+        let span_limit = self
+            .haystack
+            .len()
+            .saturating_sub(length.saturating_sub(max_edits));
         if span_limit == 0 {
             return Vec::new();
         }
@@ -289,7 +336,8 @@ impl SiteScanner {
         candidates.dedup();
         let mut found: Vec<(usize, usize, usize, usize, usize)> = Vec::new();
         for start in candidates {
-            if let Some((_, span, subs, ins, dels)) = best_span(primer, &self.haystack, start, max_edits)
+            if let Some((_, span, subs, ins, dels)) =
+                best_span(primer, &self.haystack, start, max_edits)
             {
                 found.push((start, subs, span, ins, dels));
             }
@@ -332,6 +380,41 @@ impl SiteScanner {
 #[pymodule]
 fn _ispcr_fast(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<SiteScanner>()?;
+    module.add("SEED_LENGTH", Q)?;
     module.add("__doc__", "Optional Rust accelerator for gseek.ispcr")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_primers_sweep_instead_of_returning_empty() {
+        let scanner = SiteScanner::new(b"ACGTACGTACGT");
+        let sites = scanner.sites(b"ACGT", 1, 0);
+        assert_eq!(sites.len(), 3);
+        assert!(sites.iter().all(|site| site.4 == 0));
+    }
+
+    #[test]
+    fn hamming_falls_back_when_seeds_cannot_cover_the_budget() {
+        // 20 nt -> two 8 nt seeds, so two mismatches can hide both.
+        let primer = b"ACGTACGTACGTACGTACGT";
+        let mut genome = primer.to_vec();
+        genome[0] = b'T';
+        genome[10] = b'A';
+        let scanner = SiteScanner::new(&genome);
+        let sites = scanner.sites(primer, 2, 0);
+        assert_eq!(sites.len(), 1);
+        assert_eq!(sites[0].1, 2);
+    }
+
+    #[test]
+    fn short_gapped_requests_do_not_panic() {
+        let scanner = SiteScanner::new(b"ACGTACGT");
+        // No Hamming site, so this would reach the q-gram path without the
+        // length guard.
+        assert!(scanner.sites(b"TTTT", 0, 1).is_empty());
+    }
 }

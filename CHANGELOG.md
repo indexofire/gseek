@@ -35,7 +35,24 @@ All notable changes to this project are documented here. The format follows
   so a valid site whose mismatches hid every seed was silently missed. When the
   pigeonhole guarantee cannot be met, the scanner now sweeps every position,
   and the optional Rust accelerator is bypassed for those combinations (its
-  fixed 6 nt seed scheme cannot guarantee coverage there).
+  fixed seed scheme cannot guarantee coverage there).
+- **`ispcr` gapped budgets**: `max_edits` is now also capped at one less than
+  the number of searchable 6 nt seeds. Budgets that could hide every seed were
+  accepted but produced silent false negatives; they now raise `UsageError`
+  before scanning. The Rust scanner gets the same short-primer full sweep and
+  8 nt seed-length reporting, so it stays a performance knob.
+- **Parser coordinate errors carry line context**: out-of-range coordinates
+  from BLAST, DIAMOND, minimap2 PAF, MUMmer, KMA or SAM now raise `ParseError`
+  with the path/line/raw row instead of a bare model `InputError`.
+- **SAM secondary mode**: `parse_sam_alignments` now honours its
+  `secondary_mode` argument instead of silently recomputing it from the
+  request params.
+- **BLAST `seg`/`dust` null**: an explicit null now means the default filter
+  (`-seg no` / `-dust no`) instead of emitting `"None"` as the option value;
+  option-like strings remain rejected.
+- **Malformed primer JSON**: invalid JSON and non-object primer entries now
+  raise `UsageError` with the file path instead of leaking
+  `JSONDecodeError`/`ValueError`.
 - **`ispcr` result provenance, primer files and CLI JSON**: the
   `gseek.ispcr/1` document now records each pair's effective `max_edits` and
   any run-wide `min_size`/`max_size` overrides; primer files accept a

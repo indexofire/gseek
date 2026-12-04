@@ -13,7 +13,12 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import NumericParam, check_numeric_params, finite_float
+from gseek.adapters.base import (
+    NumericParam,
+    alignment_record_context,
+    check_numeric_params,
+    finite_float,
+)
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement
 from gseek.errors import ParseError, UnsupportedFeatureError
 from gseek.execution import CommandPlan
@@ -263,18 +268,21 @@ class KmaAdapter(BaseAdapter):
                 for key in ("Expected", "q_value", "p_value"):
                     if key in row:
                         tags[key] = row[key]
-                yield AlignmentRecord(
-                    query_id=query_id,
-                    target_id=template,
-                    target_length=target_length,
-                    identity=identity,
-                    aligned_length=None,
-                    score=score,
-                    depth=depth,
-                    target_coverage=target_coverage,
-                    query_coverage=query_coverage,
-                    tags=tags,
-                )
+                with alignment_record_context(
+                    path=str(path), line_number=line_number, raw_line=line
+                ):
+                    yield AlignmentRecord(
+                        query_id=query_id,
+                        target_id=template,
+                        target_length=target_length,
+                        identity=identity,
+                        aligned_length=None,
+                        score=score,
+                        depth=depth,
+                        target_coverage=target_coverage,
+                        query_coverage=query_coverage,
+                        tags=tags,
+                    )
 
 
 def _check_param_values(params: Mapping[str, JsonValue]) -> None:

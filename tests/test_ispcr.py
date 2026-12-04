@@ -249,8 +249,8 @@ def test_primers_tsv_and_json_round_trip(tmp_path: Path) -> None:
             {"name": "p2", "forward": "AAAA", "reverse": "CCCC", "min_size": 50},
             {
                 "name": "p3",
-                "forward": "ACGT",
-                "reverse": "TGCA",
+                "forward": "ACGTACGTACGT",
+                "reverse": "TGCATGCATGCA",
                 "min_size": 0,
                 "max_size": 0,
                 "max_edits": 1,
@@ -261,7 +261,9 @@ def test_primers_tsv_and_json_round_trip(tmp_path: Path) -> None:
     parsed = read_primers(json_path)
     assert [pair.name for pair in parsed] == ["p1", "p2", "p3"]
     assert parsed[1].min_size == 50
-    assert parsed[2] == PrimerPair("p3", "ACGT", "TGCA", min_size=0, max_size=0, max_edits=1)
+    assert parsed[2] == PrimerPair(
+        "p3", "ACGTACGTACGT", "TGCATGCATGCA", min_size=0, max_size=0, max_edits=1
+    )
 
 
 def test_duplicate_primer_names_are_rejected(tmp_path: Path) -> None:
@@ -424,7 +426,13 @@ def test_mismatch_and_edit_budgets_are_capped_by_primer_length(tmp_path: Path) -
         PrimerPair("p", FWD, REV, max_edits=6)
     with pytest.raises(UsageError, match="max_edits"):
         PrimerPair("p", "ACGT" * 25, "ACGT" * 25, max_edits=6)
-    assert PrimerPair("p", FWD, REV, max_mismatches=5, max_edits=5).max_edits == 5
+    # 20 nt gives three disjoint 6 nt seeds: two edits can still leave one
+    # seed exact, three can hide every seed and must be rejected.
+    with pytest.raises(UsageError, match="max_edits"):
+        PrimerPair("p", FWD, REV, max_edits=3)
+    assert PrimerPair("p", FWD, REV, max_mismatches=5, max_edits=2).max_edits == 2
+    # 30 nt gives five seeds, so four edits remain verifiable.
+    assert PrimerPair("p", FWD30, REV30, max_edits=4).max_edits == 4
     path = _write(
         tmp_path / "budget.tsv", f"name\tforward\treverse\tmax_mismatches\np\t{FWD}\t{REV}\t20\n"
     )
@@ -446,3 +454,27 @@ def test_size_excluded_pairs_do_not_cap_the_run_budget(tmp_path: Path) -> None:
     pair = PrimerPair("p", FWD, REV, min_size=100, max_size=400)
     result = ispcr(genome, [short, pair], max_mismatches=4, min_size=100)
     assert {amplicon.pair for amplicon in result.amplicons} == {"p"}
+
+
+def test_read_primers_rejects_malformed_json_and_non_object_entries(tmp_path: Path) -> None:
+    bad_json = _write(tmp_path / "bad.json", "{not json")
+    with pytest.raises(UsageError, match="JSON"):
+        read_primers(bad_json)
+    wrong_entry = _write(
+        tmp_path / "wrong.json",
+        json.dumps({"schema": PRIMERS_SCHEMA, "primers": ["p"]}),
+    )
+    with pytest.raises(UsageError, match="entry"):
+        read_primers(wrong_entry)
+
+
+def test_scanner_covers_uses_the_rust_eight_nt_seed_width() -> None:
+    from gseek.ispcr import _scanner_covers
+
+    primer = "ACGT" * 5  # 20 nt: two 8 nt seeds, not three 6 nt seeds
+    assert not _scanner_covers(primer, 2, 0)
+    assert _scanner_covers(primer, 1, 0)
+    longer = "ACGT" * 8  # 32 nt: four 8 nt seeds
+    assert _scanner_covers(longer, 2, 2)
+    assert _scanner_covers(longer, 3, 0)
+    assert not _scanner_covers(longer, 4, 0)

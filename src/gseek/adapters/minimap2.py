@@ -18,6 +18,7 @@ from gseek.adapter import (
 from gseek.adapters.base import (
     SAM_CARRIED_TAGS,
     NumericParam,
+    alignment_record_context,
     check_numeric_params,
     float_or_none,
     iter_data_lines,
@@ -359,27 +360,28 @@ class Minimap2Adapter(BaseAdapter):
                     identity_method = "paf_nm"
             score = float_or_none(selected.get("AS"))
             record_tags = {"identity_method": identity_method, **selected}
-            yield AlignmentRecord(
-                query_id=qname,
-                target_id=tname,
-                query_length=qlen,
-                target_length=tlen,
-                query_start=qstart,
-                query_end=qend,
-                target_start=tstart,
-                target_end=tend,
-                strand=strand,
-                identity=identity,
-                aligned_length=alen,
-                matches=nmatch,
-                gap_count=gap_count,
-                gap_openings=gap_openings,
-                mapq=mapq,
-                score=score,
-                is_primary=is_primary,
-                is_supplementary=is_supplementary,
-                tags=record_tags,
-            )
+            with alignment_record_context(path=path, line_number=line_number, raw_line=line):
+                yield AlignmentRecord(
+                    query_id=qname,
+                    target_id=tname,
+                    query_length=qlen,
+                    target_length=tlen,
+                    query_start=qstart,
+                    query_end=qend,
+                    target_start=tstart,
+                    target_end=tend,
+                    strand=strand,
+                    identity=identity,
+                    aligned_length=alen,
+                    matches=nmatch,
+                    gap_count=gap_count,
+                    gap_openings=gap_openings,
+                    mapq=mapq,
+                    score=score,
+                    is_primary=is_primary,
+                    is_supplementary=is_supplementary,
+                    tags=record_tags,
+                )
 
 
 def _require_preset(params: Mapping[str, JsonValue]) -> str:

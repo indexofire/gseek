@@ -10,6 +10,7 @@ from gseek.adapters.base import (
     float_or_none,
     iter_data_lines,
     parse_cigar,
+    parse_sam_alignments,
     parse_sam_tags,
     parse_tag_fields,
     result_lines,
@@ -128,3 +129,21 @@ def test_parse_cigar_edge_semantics() -> None:
 )
 def test_blast_strand(task, qstart, qend, sstart, send, expected):
     assert blast_strand(task, qstart=qstart, qend=qend, sstart=sstart, send=send).name == expected
+
+
+def test_parse_sam_alignments_honours_secondary_mode_argument(tmp_path: Path) -> None:
+    query = tmp_path / "q.fa"
+    query.write_text(">r1\nACGT\n", encoding="utf-8")
+    target = tmp_path / "t.fa"
+    target.write_text(">chr1\nACGT\n", encoding="utf-8")
+    request = AlignRequest(query=(query,), target=(target,))
+    ctx = ParseContext(
+        request=request,
+        plan=AlignPlan(commands=(), stream=True),
+        workspace=tmp_path,
+    )
+    secondary = "r1\t256\tchr1\t1\t60\t4M\t*\t0\t0\tACGT\tIIII\tNM:i:0\n"
+    kept = list(parse_sam_alignments(ctx, iter([secondary]), secondary_mode="all"))
+    dropped = list(parse_sam_alignments(ctx, iter([secondary]), secondary_mode="no"))
+    assert len(kept) == 1
+    assert dropped == []

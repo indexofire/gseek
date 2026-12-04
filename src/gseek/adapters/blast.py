@@ -19,6 +19,7 @@ from gseek.adapter import (
 )
 from gseek.adapters.base import (
     NumericParam,
+    alignment_record_context,
     blast_strand,
     check_numeric_params,
     check_pattern_param,
@@ -352,6 +353,8 @@ class BlastAdapter(BaseAdapter):
 
         if task in _PROTEIN_TASKS:
             seg = params.get("seg", False)
+            if seg is None:  # explicit null means "use the default"
+                seg = False
             if isinstance(seg, bool):
                 if not seg:
                     argv.extend(["-seg", "no"])
@@ -359,6 +362,8 @@ class BlastAdapter(BaseAdapter):
                 argv.extend(["-seg", str(seg)])
         else:
             dust = params.get("dust", False)
+            if dust is None:  # explicit null means "use the default"
+                dust = False
             if isinstance(dust, bool):
                 if not dust:
                     argv.extend(["-dust", "no"])
@@ -460,28 +465,29 @@ class BlastAdapter(BaseAdapter):
                 continue
 
             strand = blast_strand(task, qstart=qstart, qend=qend, sstart=sstart, send=send)
-            yield AlignmentRecord(
-                query_id=qseqid,
-                target_id=sseqid,
-                query_length=qlen,
-                target_length=slen,
-                query_start=min(qstart, qend) - 1,
-                query_end=max(qstart, qend),
-                target_start=min(sstart, send) - 1,
-                target_end=max(sstart, send),
-                strand=strand,
-                identity=pident,
-                aligned_length=length,
-                matches=max(0, length - mismatch - gaps),
-                mismatches=mismatch,
-                gap_count=gaps,
-                gap_openings=gapopen,
-                evalue=evalue,
-                bit_score=bitscore,
-                target_description=stitle,
-                target_aligned=sseq,
-                tags={"identity_method": "blast_pident"},
-            )
+            with alignment_record_context(path=path, line_number=line_number, raw_line=line):
+                yield AlignmentRecord(
+                    query_id=qseqid,
+                    target_id=sseqid,
+                    query_length=qlen,
+                    target_length=slen,
+                    query_start=min(qstart, qend) - 1,
+                    query_end=max(qstart, qend),
+                    target_start=min(sstart, send) - 1,
+                    target_end=max(sstart, send),
+                    strand=strand,
+                    identity=pident,
+                    aligned_length=length,
+                    matches=max(0, length - mismatch - gaps),
+                    mismatches=mismatch,
+                    gap_count=gaps,
+                    gap_openings=gapopen,
+                    evalue=evalue,
+                    bit_score=bitscore,
+                    target_description=stitle,
+                    target_aligned=sseq,
+                    tags={"identity_method": "blast_pident"},
+                )
 
 
 def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:

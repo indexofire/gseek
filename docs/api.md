@@ -652,7 +652,7 @@ assembly.fna  HS55_1  ctg3    1250   1583 334   0       0
 | IUPAC | ambiguity codes in a primer match their expansion; an ambiguity code in the target is a mismatch, never a match |
 | Contigs | one contig per amplicon — products never span contigs |
 | Limits | seed-and-verify search; at most 4096 seed hits verified per seed, so a low-complexity target cannot blow up the runtime |
-| Primer limits | primers are at most 100 nt and at least half A/C/G/T; `max_mismatches` is at most a quarter of the shorter primer (never below 2) and `max_edits` at most that and 5, so an untrusted primer table cannot force a genome x primer scan |
+| Primer limits | primers are at most 100 nt and at least half A/C/G/T; `max_mismatches` is at most a quarter of the shorter primer (never below 2), and `max_edits` at most that, 5, and one less than the number of searchable 6 nt seeds (so one seed always survives the budget), so an untrusted primer table cannot force a genome x primer scan or a silently incomplete gapped pass |
 
 Primer tables are TSV (`name`, `forward`, `reverse`, optional `min_size`,
 `max_size`, `max_mismatches`, `max_edits`) or `gseek.primers/1` JSON. The result document is
