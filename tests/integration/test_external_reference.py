@@ -147,7 +147,7 @@ def test_sourmash_external_rocksdb_directory_and_replay(tmp_path: Path) -> None:
     assert outcome.matches is True
 
 
-@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.2.0 not installed")
+@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.4.0 not installed")
 def test_skani_external_database_directory_and_replay(tmp_path: Path) -> None:
     query, target = _fixture(tmp_path)
     reference = tmp_path / "panel.sketch"

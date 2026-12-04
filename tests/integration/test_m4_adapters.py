@@ -82,7 +82,7 @@ def test_sourmash_gather(tmp_path: Path) -> None:
     assert gseek.verify(result.manifest) == ()
 
 
-@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.2.0 not installed")
+@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.4.0 not installed")
 def test_skani_ani_and_index_reuse(tmp_path: Path) -> None:
     random.seed(20261026)
     sequence = "".join(random.choice("ACGT") for _ in range(5000))
@@ -108,7 +108,7 @@ def test_skani_ani_and_index_reuse(tmp_path: Path) -> None:
     assert second.index.cache_hit
 
 
-@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.2.0 not installed")
+@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.4.0 not installed")
 def test_skani_index_artifacts_follow_the_installed_sketch_layout(tmp_path: Path) -> None:
     """Whatever skani is installed (0.3 and 0.4 name their database files
     differently), the published index is the database skani itself reads."""
@@ -153,7 +153,7 @@ def test_replay_real_blast_manifest(tmp_path: Path) -> None:
     assert outcome.result_hash == first.manifest.result_hash
 
 
-@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.2.0 not installed")
+@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.4.0 not installed")
 def test_skani_index_params_end_to_end(tmp_path: Path) -> None:
     random.seed(20261027)
     sequence = "".join(random.choice("ACGT") for _ in range(5000))

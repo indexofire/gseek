@@ -17,6 +17,10 @@ All notable changes to this project are documented here. The format follows
   so each binary only reuses sketches it wrote itself. Prebuilt databases
   passed as `external_reference` were never affected. Found by the nightly
   integration job once it could run.
+- **skani floor raised to 0.4.** The backend now requires skani >= 0.4 (what
+  bioconda ships and the nightly CI tests); older binaries are rejected with
+  the usual ToolVersionError. Pre-0.4 databases remain usable when passed as
+  `external_reference` — skani 0.4 converts them on load.
 
 ## [0.10.7] - 2026-12-04
 

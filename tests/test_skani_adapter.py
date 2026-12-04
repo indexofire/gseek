@@ -68,7 +68,7 @@ def test_spec_declares_skani_capabilities() -> None:
     assert spec.capabilities.index_scope is IndexScope.TARGET
     tool = next(tool for tool in spec.tools if tool.binary == "skani")
     assert tool.version_args == ("--version",)
-    assert tool.min_version == (0, 2, 0)
+    assert tool.min_version == (0, 4, 0)
 
 
 def test_plan_index_sketches_database(tmp_path: Path) -> None:

@@ -70,8 +70,8 @@ class SkaniAdapter(BaseAdapter):
                 role="distance",
                 version_args=("--version",),
                 version_pattern=r"skani\s+(\d+)\.(\d+)\.(\d+)",
-                min_version=(0, 2, 0),
-                hint="install skani (conda-forge/bioconda package `skani`)",
+                min_version=(0, 4, 0),
+                hint="install skani >= 0.4 (conda-forge/bioconda package `skani`)",
             ),
         ),
     )
