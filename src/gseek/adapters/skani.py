@@ -14,7 +14,13 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import finite_float, iter_data_lines, result_lines
+from gseek.adapters.base import (
+    NumericParam,
+    check_numeric_params,
+    finite_float,
+    iter_data_lines,
+    result_lines,
+)
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement, supports
 from gseek.errors import ParseError, UnsupportedFeatureError
 from gseek.execution import CommandPlan
@@ -43,6 +49,16 @@ _FLAG_PARAMS = {
     "detailed": "--detailed",
     "ci": "--ci",
     "short_header": "--short-header",
+}
+_INDEX_NUMERIC_PARAMS = {
+    "compression_factor": NumericParam(integer=True, minimum=1),
+    "marker_compression": NumericParam(integer=True, minimum=1),
+}
+#: ``--min-af`` is a percentage (default 15), not a fraction.
+_DISTANCE_NUMERIC_PARAMS = {
+    "min_af": NumericParam(minimum=0, maximum=100),
+    "both_min_af": NumericParam(minimum=0, maximum=100),
+    "num_results": NumericParam(integer=True, minimum=1),
 }
 _SKANI_HEADER = (
     "Ref_file\tQuery_file\tANI\tAlign_fraction_ref\tAlign_fraction_query\tRef_name\tQuery_name"
@@ -227,6 +243,20 @@ def _validate_request(request: DistanceRequest) -> None:
         )
 
 
+def _check_param_values(params: Mapping[str, JsonValue]) -> None:
+    check_numeric_params(params, _INDEX_NUMERIC_PARAMS, backend="skani")
+    check_numeric_params(params, _DISTANCE_NUMERIC_PARAMS, backend="skani")
+    for name in _FLAG_PARAMS:
+        if name not in params or params[name] is None:
+            continue
+        value = params[name]
+        if not isinstance(value, bool):
+            raise UnsupportedFeatureError(
+                f"skani {name} must be a boolean, got {value!r}",
+                context={"backend": "skani", name: repr(value)},
+            )
+
+
 def _validate_index_params(params: Mapping[str, JsonValue]) -> None:
     """``plan_index`` receives every parameter; reject only unknown keys.
 
@@ -241,6 +271,7 @@ def _validate_index_params(params: Mapping[str, JsonValue]) -> None:
             f"unsupported skani parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
+    _check_param_values(params)
 
 
 def _validate_distance_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
@@ -250,6 +281,7 @@ def _validate_distance_params(params: Mapping[str, JsonValue]) -> dict[str, Json
             f"unsupported skani parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
+    _check_param_values(params)
     return {str(key): value for key, value in params.items()}
 
 

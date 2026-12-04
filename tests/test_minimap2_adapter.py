@@ -339,3 +339,102 @@ def test_plan_align_passes_speed_profile_flags(tmp_path: Path) -> None:
     assert argv[argv.index("-w") + 1] == "15"
     assert argv[argv.index("-e") + 1] == "1000"
     assert argv[argv.index("-U") + 1] == "50,1000"
+
+
+def test_h_is_a_flag_without_value(tmp_path: Path) -> None:
+    """minimap2 -H takes no argument: a value would be opened as an input file."""
+    query, target = _query(tmp_path), _targets(tmp_path)
+    request = AlignRequest(query=(query,), target=(target,), params={"preset": "asm5", "H": True})
+    plan = Minimap2Adapter().plan_align(request, None, PlanContext(workspace=tmp_path / "w"))
+    argv = list(plan.commands[0].argv)
+    assert "-H" in argv
+    assert argv[argv.index("-H") + 1].endswith(".fasta")  # target, not a value
+    assert "True" not in argv
+
+    index_plan = Minimap2Adapter().plan_index(
+        IndexRequest(target=(target,), params={"preset": "asm5", "H": True}),
+        PlanContext(workspace=tmp_path / "idx"),
+    )
+    index_argv = list(index_plan.commands[0].argv)
+    assert index_argv[:4] == ["minimap2", "-x", "asm5", "-H"]
+    assert index_plan.params["H"] is True
+
+
+@pytest.mark.parametrize("value", ["yes", 1, None])
+def test_h_must_be_a_boolean(tmp_path: Path, value: JsonValue) -> None:
+    if value is None:
+        return
+    request = AlignRequest(
+        query=(_query(tmp_path),),
+        target=(_targets(tmp_path),),
+        params={"preset": "asm5", "H": value},
+    )
+    with pytest.raises(UnsupportedFeatureError, match="H"):
+        Minimap2Adapter().plan_align(request, None, PlanContext(workspace=tmp_path / "w"))
+
+
+@pytest.mark.parametrize("value", ["--help", "-k", "1 2", "abc", "1;2"])
+def test_numeric_params_reject_option_like_values(tmp_path: Path, value: str) -> None:
+    request = AlignRequest(
+        query=(_query(tmp_path),),
+        target=(_targets(tmp_path),),
+        params={"preset": "asm5", "k": value},
+    )
+    with pytest.raises(UnsupportedFeatureError, match="k"):
+        Minimap2Adapter().plan_align(request, None, PlanContext(workspace=tmp_path / "w"))
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"k": 15, "w": 10},
+        {"I": "8G", "K": "500M"},
+        {"O": "6,26", "E": "1,0"},
+        {"f": 0.001, "p": 0.8},
+        {"z": "400,200", "r": "1000,50000"},
+    ],
+)
+def test_numeric_params_accept_documented_forms(
+    tmp_path: Path, params: Mapping[str, JsonValue]
+) -> None:
+    request = AlignRequest(
+        query=(_query(tmp_path),),
+        target=(_targets(tmp_path),),
+        params={"preset": "asm5", **params},
+    )
+    plan = Minimap2Adapter().plan_align(request, None, PlanContext(workspace=tmp_path / "w"))
+    assert plan.commands
+
+
+@pytest.mark.parametrize(("name", "value"), [("md", "no"), ("cigar", "yes"), ("eqx", 1)])
+def test_boolean_params_must_be_booleans(tmp_path: Path, name: str, value: JsonValue) -> None:
+    request = AlignRequest(
+        query=(_query(tmp_path),),
+        target=(_targets(tmp_path),),
+        params={"preset": "asm5", name: value},
+    )
+    with pytest.raises(UnsupportedFeatureError, match=name):
+        Minimap2Adapter().plan_align(request, None, PlanContext(workspace=tmp_path / "w"))
+
+
+def test_cs_accepts_true_or_a_named_mode(tmp_path: Path) -> None:
+    for cs in (True, "short", "long"):
+        request = AlignRequest(
+            query=(_query(tmp_path),),
+            target=(_targets(tmp_path),),
+            params={"preset": "asm5", "cs": cs},
+        )
+        argv = list(
+            Minimap2Adapter()
+            .plan_align(request, None, PlanContext(workspace=tmp_path / "w"))
+            .commands[0]
+            .argv
+        )
+        assert any(arg == "--cs" or arg.startswith("--cs=") for arg in argv)
+    request = AlignRequest(
+        query=(_query(tmp_path),),
+        target=(_targets(tmp_path),),
+        params={"preset": "asm5", "cs": "--eqx"},
+    )
+    with pytest.raises(UnsupportedFeatureError, match="cs"):
+        Minimap2Adapter().plan_align(request, None, PlanContext(workspace=tmp_path / "w"))

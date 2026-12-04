@@ -13,7 +13,7 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import finite_float
+from gseek.adapters.base import NumericParam, check_numeric_params, finite_float
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement
 from gseek.errors import ParseError, UnsupportedFeatureError
 from gseek.execution import CommandPlan
@@ -30,6 +30,14 @@ _INDEX_FLAGS = {
     "min_length": "-ML",
 }
 _ALLOWED_ALIGN_PARAMS = frozenset({"mem_mode", "threads", "timeout_s", *_INDEX_FLAGS})
+_INTEGER_PARAMS = {
+    "k": NumericParam(integer=True, minimum=1, maximum=32),
+    "m": NumericParam(integer=True, minimum=0),
+    "min_length": NumericParam(integer=True, minimum=0),
+}
+#: ``-hc``, ``-c`` and ``-C`` are switches: a bare ``-hc 1`` would make KMA
+#: treat ``1`` as an input path.
+_BOOLEAN_PARAMS = frozenset({"hc", "orf", "cds"})
 _INDEX_ARTIFACTS = (
     "kma_db.name",
     "kma_db.length.b",
@@ -269,6 +277,19 @@ class KmaAdapter(BaseAdapter):
                 )
 
 
+def _check_param_values(params: Mapping[str, JsonValue]) -> None:
+    check_numeric_params(params, _INTEGER_PARAMS, backend="KMA")
+    for name in _BOOLEAN_PARAMS:
+        if name not in params or params[name] is None:
+            continue
+        value = params[name]
+        if not isinstance(value, bool):
+            raise UnsupportedFeatureError(
+                f"KMA {name} must be a boolean, got {value!r}",
+                context={"backend": "KMA", name: repr(value)},
+            )
+
+
 def _validate_index_params(params: Mapping[str, JsonValue]) -> None:
     unknown = set(params) - set(_INDEX_FLAGS) - {"threads", "timeout_s", "mem_mode"}
     if unknown:
@@ -276,6 +297,7 @@ def _validate_index_params(params: Mapping[str, JsonValue]) -> None:
             f"unsupported KMA index parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
+    _check_param_values(params)
 
 
 def _validate_align_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
@@ -285,6 +307,7 @@ def _validate_align_params(params: Mapping[str, JsonValue]) -> dict[str, JsonVal
             f"unsupported KMA parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
+    _check_param_values(params)
     return {str(key): value for key, value in params.items()}
 
 

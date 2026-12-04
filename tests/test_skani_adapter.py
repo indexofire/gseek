@@ -311,3 +311,45 @@ def test_index_publish_accepts_either_sketch_layout(tmp_path: Path, version: str
     assert set(document["artifact_hashes"]) == expected
     # ... and the cache hit re-checks exactly those files.
     assert store.lookup("skani", key) is not None
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("num_results", "--detailed"),
+        ("min_af", "--ci"),
+        ("both_min_af", "--detailed"),
+    ],
+)
+def test_distance_params_reject_option_like_values(tmp_path: Path, name: str, value: str) -> None:
+    request = DistanceRequest(
+        query=(_query(tmp_path),),
+        reference=(_targets(tmp_path),),
+        params={name: value},
+    )
+    with pytest.raises(UnsupportedFeatureError, match=name):
+        SkaniAdapter().plan_distance(request, _index(), PlanContext(workspace=tmp_path / "w"))
+
+
+@pytest.mark.parametrize("name", ["compression_factor", "marker_compression"])
+def test_index_params_reject_option_like_values(tmp_path: Path, name: str) -> None:
+    with pytest.raises(UnsupportedFeatureError, match=name):
+        SkaniAdapter().plan_index(
+            IndexRequest(target=(_targets(tmp_path),), params={name: "--help"}),
+            PlanContext(workspace=tmp_path / "idx"),
+        )
+
+
+def test_numeric_params_accept_real_numbers(tmp_path: Path) -> None:
+    plan = SkaniAdapter().plan_distance(
+        DistanceRequest(
+            query=(_query(tmp_path),),
+            reference=(_targets(tmp_path),),
+            params={"min_af": 0.5, "both_min_af": 0.5, "num_results": 10},
+        ),
+        _index(),
+        PlanContext(workspace=tmp_path / "w"),
+    )
+    argv = list(plan.commands[0].argv)
+    assert argv[argv.index("--min-af") + 1] == "0.5"
+    assert argv[argv.index("-n") + 1] == "10"

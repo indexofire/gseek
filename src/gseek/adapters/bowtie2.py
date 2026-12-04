@@ -229,4 +229,6 @@ def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         backend="bowtie2",
         expected="a function 'F,B[,A]' with F in C/L/S/G (e.g. 'L,0,-0.6')",
     )
-    return {str(key): value for key, value in params.items()}
+    # Optional keys are nullable here; a present-but-null key would bypass the
+    # defaults below and emit "None" as an argv value.
+    return {str(key): value for key, value in params.items() if value is not None}

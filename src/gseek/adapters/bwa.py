@@ -309,6 +309,12 @@ def _validate_align_params(params: Mapping[str, JsonValue]) -> dict[str, JsonVal
             context={"params": ", ".join(sorted(unknown))},
         )
     _check_index_values(params)
+    for name in _FLAG_PARAMS:
+        if name in params and not isinstance(params[name], bool):
+            raise UnsupportedFeatureError(
+                f"BWA {name} must be a boolean, got {params[name]!r}",
+                context={"backend": "BWA", name: repr(params[name])},
+            )
     check_numeric_params(params, _NUMERIC_PARAMS, backend="BWA")
     for name in _PAIR_PARAMS:
         if isinstance(params.get(name), int):

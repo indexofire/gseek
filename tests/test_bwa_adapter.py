@@ -201,6 +201,19 @@ def test_plan_align_requires_index(tmp_path: Path) -> None:
         )
 
 
+@pytest.mark.parametrize("value", ["yes", 1, "false"])
+def test_flag_params_must_be_booleans(tmp_path: Path, value: JsonValue) -> None:
+    request = AlignRequest(
+        query=(_query(tmp_path),),
+        target=(_targets(tmp_path),),
+        params={"mark_shorter": value},
+    )
+    with pytest.raises(UnsupportedFeatureError, match="mark_shorter"):
+        BwaAdapter().plan_align(
+            request, _index(), PlanContext(workspace=tmp_path / "work", index_dir=tmp_path)
+        )
+
+
 def test_parse_sam_hard_clipped_supplementary_uses_read_coordinates(tmp_path: Path) -> None:
     # bwa mem supplementary records carry hard-clipped CIGARs: SEQ no longer
     # spans the original read, so coordinates must be offset by the clipped
