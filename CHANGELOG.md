@@ -7,17 +7,6 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Security
-- **`verify` / `replay` confine manifest paths by default**: `gseek.verify`,
-  `gseek.replay`, `gseek.verify_manifest` and the CLI `verify`,
-  `manifest verify`, `replay` now default to `strict_paths=True`. A recorded
-  path outside `base_dir` (default: the manifest's directory) yields only a
-  `*_PATH_OUTSIDE_BASE` issue (replay raises `ManifestError`) and is never
-  opened, so a crafted manifest can no longer probe the existence, size or
-  SHA-256 of arbitrary files. **Behaviour change**: manifests whose inputs
-  live outside the manifest directory need `--base-dir` or
-  `strict_paths=False` / `--no-strict-paths` (trusted manifests only).
-
-
 - Numeric and enumerated adapter params are type- and range-checked before
   planning (`NumericParam` / `check_numeric_params` / `check_pattern_param`
   in `gseek.adapters.base`), so an option-like value such as
@@ -44,6 +33,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `replay` resolves its default `base_dir` from the manifest's real
+  location (symlinks followed), the base `verify` already used, so a
+  symlinked manifest verifies and replays against one directory; with
+  `strict_paths=True` a rejected path is reported by its recorded text,
+  never by the symlink target it resolves to. `strict_paths` stays
+  opt-in: by default `verify` / `replay` read the paths a manifest
+  records wherever they live.
 - **bwa / bwa-mem2 / skani**: `plan_index` no longer rejects parameters that
   only the alignment or distance step uses (`secondary`, `read_group`,
   `min_score` for bwa and bwa-mem2; `min_af`, `num_results`, `detailed` for

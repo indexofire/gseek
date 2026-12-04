@@ -35,7 +35,7 @@ def test_bwamem2_end_to_end(work: Path) -> None:
     assert mm.identity == pytest.approx(99.0) and mm.tags["identity_method"] == "sam_nm"
     clip = next(r for r in result.records if r.query_id == "r_clip")
     assert clip.query_start == 10 and clip.gap_count == 0  # soft-clipped, not an insertion
-    assert replay(str(work / "mem2.json"), check=True, strict_paths=False).matches
+    assert replay(str(work / "mem2.json"), check=True).matches
 
 
 def test_bwamem2_index_artifacts_are_validated(work: Path) -> None:

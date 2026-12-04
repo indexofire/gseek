@@ -38,8 +38,8 @@ def test_fastani_all_vs_all(work: Path) -> None:
     assert close.ani is not None
     assert 97.0 < close.ani < 98.5
     assert close.aligned_fraction == pytest.approx(1.0)
-    assert replay(str(work / "ani.json"), check=True, strict_paths=False).matches
-    assert verify(str(work / "ani.json"), strict_paths=False) == ()
+    assert replay(str(work / "ani.json"), check=True).matches
+    assert verify(str(work / "ani.json")) == ()
 
 
 def test_fastani_single_pair(work: Path) -> None:

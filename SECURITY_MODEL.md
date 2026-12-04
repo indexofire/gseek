@@ -52,7 +52,7 @@ Trust boundaries:
 ## 6. Existing controls
 
 - No `shell=True`: every command is an argv list handed straight to the tool, never a shell string (`execution/executor.py`, AGENTS.md section 9). On its own that does not stop option injection, so adapters also take parameters only from a per-backend allowlist (unknown keys are rejected with `UnsupportedFeatureError`, e.g. `minimap2._validated_params`; backends without tunables ignore `params`), map each accepted key to a fixed flag, pass its value as a separate argv element, and resolve input paths to absolute paths before planning; a caller cannot append arbitrary tool flags.
-- Replay never executes recorded argv; it re-plans through the adapter (`replay.py`). `strict_paths` (default on; `--no-strict-paths` opts out) confines recorded paths to `base_dir` after resolving symlinks; manifest path text is validated (`validate_path_text`).
+- Replay never executes recorded argv; it re-plans through the adapter (`replay.py`). `--strict-paths` (opt-in) confines recorded paths to `base_dir` after resolving symlinks; manifest path text is validated (`validate_path_text`).
 - Workspace path checks: `checked_workspace_parts` rejects absolute paths and `..` (`execution/workspace.py`).
 - Index cache: strict key/adapter-name validation, symlink checks on lookup/staging/gc, `_resolved_within`, private modes, atomic publish via `os.replace`, leases and locks (`index.py`). Regression tests are in `tests/test_security_hardening.py`.
 - Manifests are written 0600 and size-capped on read (`provenance.py`). The manifest env is an allowlist (`execution/command.py`).

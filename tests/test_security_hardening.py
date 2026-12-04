@@ -785,31 +785,44 @@ def _assert_no_oracle(issues, secret: Path, real_hash: str) -> None:
     assert f"-> {secret.stat().st_size})" not in rendered
 
 
-def test_verify_default_confines_paths_without_size_or_hash(tmp_path: Path) -> None:
-    manifest_path, secret, real_hash = _outside_base_manifest(tmp_path)
-    _assert_no_oracle(verify(manifest_path), secret, real_hash)
-    _assert_no_oracle(verify(read_manifest(manifest_path)), secret, real_hash)
+def _assert_file_was_read(issues, secret: Path) -> None:
+    """verify opened the file: the recorded size was wrong and the real one is reported."""
+    assert any(
+        issue.code == "INPUT_SIZE_MISMATCH" and f"-> {secret.stat().st_size})" in issue.message
+        for issue in issues
+    )
 
 
-def test_verify_manifest_default_confines_paths(tmp_path: Path) -> None:
-    manifest_path, secret, real_hash = _outside_base_manifest(tmp_path)
-    issues = verify_manifest(read_manifest(manifest_path), base_dir=manifest_path.parent)
-    _assert_no_oracle(issues, secret, real_hash)
-
-
-def test_verify_strict_paths_opt_out_reads_file(tmp_path: Path) -> None:
+def test_verify_default_reads_recorded_files_wherever_they_live(tmp_path: Path) -> None:
+    """``strict_paths`` is opt-in: a manifest's inputs may sit outside its directory."""
     manifest_path, secret, _ = _outside_base_manifest(tmp_path)
-    issues = verify(manifest_path, strict_paths=False)
-    assert any(f"-> {secret.stat().st_size})" in issue.message for issue in issues)
+    issues = verify(manifest_path)
+    assert not any(issue.code.endswith("PATH_OUTSIDE_BASE") for issue in issues)
+    _assert_file_was_read(issues, secret)
 
 
-def test_replay_default_rejects_outside_base_path(tmp_path: Path) -> None:
+def test_verify_strict_paths_confine_paths_without_size_or_hash(tmp_path: Path) -> None:
+    manifest_path, secret, real_hash = _outside_base_manifest(tmp_path)
+    _assert_no_oracle(verify(manifest_path, strict_paths=True), secret, real_hash)
+    # An in-memory manifest falls back to the current directory as the base.
+    _assert_no_oracle(verify(read_manifest(manifest_path), strict_paths=True), secret, real_hash)
+
+
+def test_verify_manifest_strict_paths_confine_paths(tmp_path: Path) -> None:
+    manifest_path, secret, real_hash = _outside_base_manifest(tmp_path)
+    document = read_manifest(manifest_path)
+    strict = verify_manifest(document, base_dir=manifest_path.parent, strict_paths=True)
+    _assert_no_oracle(strict, secret, real_hash)
+    _assert_file_was_read(verify_manifest(document, base_dir=manifest_path.parent), secret)
+
+
+def test_replay_strict_paths_rejects_outside_base_path(tmp_path: Path) -> None:
     manifest_path, _, _ = _outside_base_manifest(tmp_path)
     with pytest.raises(ManifestError, match="escapes the base directory"):
-        replay(manifest_path, store=IndexStore(tmp_path / "cache2"))
+        replay(manifest_path, strict_paths=True, store=IndexStore(tmp_path / "cache2"))
 
 
-def test_cli_verify_defaults_to_strict_paths(tmp_path: Path, capsys) -> None:
+def test_cli_verify_reads_by_default_and_confines_with_the_flag(tmp_path: Path, capsys) -> None:
     from gseek.cli import main
 
     manifest_path, secret, real_hash = _outside_base_manifest(tmp_path)
@@ -817,20 +830,23 @@ def test_cli_verify_defaults_to_strict_paths(tmp_path: Path, capsys) -> None:
         ["verify", str(manifest_path), "--json"],
         ["manifest", "verify", str(manifest_path), "--json"],
     ):
-        assert main(argv) == 4
+        assert main([*argv, "--strict-paths"]) == 4
         out = capsys.readouterr().out
         assert "INPUT_PATH_OUTSIDE_BASE" in out
         assert real_hash not in out
         assert "INPUT_SIZE_MISMATCH" not in out
-    assert main(["verify", str(manifest_path), "--no-strict-paths", "--json"]) == 4
-    assert f"-> {secret.stat().st_size})" in capsys.readouterr().out
+        # Without the flag the recorded files are read.
+        assert main(argv) == 4
+        out = capsys.readouterr().out
+        assert "PATH_OUTSIDE_BASE" not in out
+        assert f"-> {secret.stat().st_size})" in out
 
 
-def test_cli_replay_defaults_to_strict_paths(tmp_path: Path, capsys) -> None:
+def test_cli_replay_confines_with_the_flag(tmp_path: Path, capsys) -> None:
     from gseek.cli import main
 
     manifest_path, _, _ = _outside_base_manifest(tmp_path)
-    assert main(["replay", str(manifest_path), "--json"]) == 4
+    assert main(["replay", str(manifest_path), "--strict-paths", "--json"]) == 4
     assert "escapes the base directory" in capsys.readouterr().err
 
 
@@ -846,7 +862,7 @@ def test_replay_rejection_does_not_disclose_symlink_target(tmp_path: Path) -> No
     payload["inputs"][0]["path"] = "link.fa"
     manifest_path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ManifestError) as excinfo:
-        replay(manifest_path, store=store)
+        replay(manifest_path, strict_paths=True, store=store)
     assert "hidden-dir-name" not in str(excinfo.value)
     assert "hidden-dir-name" not in json.dumps(excinfo.value.context)
 
@@ -861,3 +877,7 @@ def test_replay_default_base_follows_symlinked_manifest(tmp_path: Path) -> None:
     link.symlink_to(manifest_path)
     assert verify(link) == ()
     assert replay(link, check=True, store=store).matches is True
+    # The base is the manifest's real directory, not the symlink's, so the
+    # strict mode verifies and replays a symlinked manifest unchanged.
+    assert verify(link, strict_paths=True) == ()
+    assert replay(link, check=True, strict_paths=True, store=store).matches is True

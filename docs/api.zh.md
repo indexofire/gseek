@@ -264,10 +264,8 @@ for issue in issues:
 ```
 
 `verify` 检查记录的文件大小/SHA-256，重算 `recipe_hash`，并拒绝缺少 input/target
-的 manifest。默认（`strict_paths=True`）所有解析后的路径必须位于 `base_dir`
-（省略时为 manifest 所在目录）内；越界路径只产生 `*_PATH_OUTSIDE_BASE` 问题，
-不会被打开或哈希。仅对可信 manifest 传 `strict_paths=False`。它不会重新探测
-工具或重跑。
+的 manifest。`strict_paths=True` 把所有解析后的路径限制在 `base_dir` 内。它不会
+重新探测工具或重跑。
 
 ### 2.8 回放
 
@@ -281,8 +279,7 @@ print(result.matches, result.issues)
 
 Replay 按 manifest 让适配器重新规划；绝不执行保存的 argv。`check=True` 要求
 manifest 记录 `result_hash`，任何校验问题都会失败，并比较新的结果哈希。
-解析后的路径默认必须位于 `base_dir` 内（`strict_paths=False` 关闭），但 replay
-仍不是沙箱。
+`strict_paths=True` 把解析后的路径限制在 `base_dir` 内（默认为 manifest 的真实目录，与 `verify` 一致），但 replay 仍不是沙箱。
 
 ### 2.9 消费者切换：`gseek.compat`
 
