@@ -39,7 +39,7 @@ consumer (gside / gspec / gmlst)
 
 ## 状态
 
-`0.10.7`；Python `>=3.12`；运行时依赖：**无**。
+`0.10.8`；Python `>=3.12`；运行时依赖：**无**。
 
 | 后端 | 输入 | 操作 | 索引 |
 | --- | --- | --- | --- |
@@ -57,7 +57,7 @@ consumer (gside / gspec / gmlst)
 ## 安装
 
 ```bash
-pip install gseek==0.10.7
+pip install gseek==0.10.8
 ```
 
 源码开发：
