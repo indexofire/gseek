@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from gseek.adapter import AlignRequest
-from gseek.errors import ParseError
+from gseek.errors import ParseError, UnsupportedFeatureError
 from gseek.model import AlignmentRecord
-from gseek.types import Strand
+from gseek.types import JsonValue, Strand
 
 if TYPE_CHECKING:
     from gseek.adapter import ParseContext
@@ -420,6 +420,9 @@ def parse_sam_alignments(
 __all__ = [
     "SAM_CARRIED_TAGS",
     "CigarStats",
+    "NumericParam",
+    "check_numeric_params",
+    "check_pattern_param",
     "finite_float",
     "float_or_none",
     "identity_from_nm",
@@ -475,3 +478,82 @@ def float_or_none(value: str | None) -> float | None:
     except ValueError:
         return None
     return parsed if math.isfinite(parsed) else None
+
+
+@dataclass(frozen=True, slots=True)
+class NumericParam:
+    """Type/range contract for one numeric adapter parameter.
+
+    Values are passed to tools as their own argv element; requiring a real
+    ``int``/``float`` keeps option-like strings (``"--flag"``) off the
+    command line, where some tools would parse them as extra options.
+    """
+
+    integer: bool = False
+    minimum: float | None = None
+    maximum: float | None = None
+    exclusive_minimum: bool = False
+    nullable: bool = False
+
+    def describe(self) -> str:
+        kind = "an integer" if self.integer else "a finite number"
+        bounds: list[str] = []
+        if self.minimum is not None:
+            bounds.append(f"{'>' if self.exclusive_minimum else '>='} {self.minimum:g}")
+        if self.maximum is not None:
+            bounds.append(f"<= {self.maximum:g}")
+        return f"{kind} {' and '.join(bounds)}".rstrip()
+
+    def accepts(self, value: JsonValue) -> bool:
+        if isinstance(value, bool):
+            return False
+        if self.integer:
+            if not isinstance(value, int):
+                return False
+        elif not isinstance(value, (int, float)) or not math.isfinite(value):
+            return False
+        number = float(value)
+        if self.minimum is not None and (
+            number < self.minimum or (self.exclusive_minimum and number == self.minimum)
+        ):
+            return False
+        return self.maximum is None or number <= self.maximum
+
+
+def check_numeric_params(
+    params: Mapping[str, JsonValue],
+    specs: Mapping[str, NumericParam],
+    *,
+    backend: str,
+) -> None:
+    """Raise :class:`UnsupportedFeatureError` for a present param that breaks its spec."""
+    for name, spec in specs.items():
+        if name not in params:
+            continue
+        value = params[name]
+        if value is None and spec.nullable:
+            continue
+        if not spec.accepts(value):
+            raise UnsupportedFeatureError(
+                f"{backend} {name} must be {spec.describe()}, got {value!r}",
+                context={"backend": backend, name: repr(value)},
+            )
+
+
+def check_pattern_param(
+    params: Mapping[str, JsonValue],
+    name: str,
+    pattern: re.Pattern[str],
+    *,
+    backend: str,
+    expected: str,
+) -> None:
+    """Raise :class:`UnsupportedFeatureError` unless a present string param fully matches."""
+    if name not in params or params[name] is None:
+        return
+    value = params[name]
+    if not isinstance(value, str) or pattern.fullmatch(value) is None:
+        raise UnsupportedFeatureError(
+            f"{backend} {name} must be {expected}, got {value!r}",
+            context={"backend": backend, name: repr(value)},
+        )

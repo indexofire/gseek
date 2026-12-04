@@ -14,7 +14,13 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import finite_float, iter_data_lines, result_lines
+from gseek.adapters.base import (
+    NumericParam,
+    check_numeric_params,
+    finite_float,
+    iter_data_lines,
+    result_lines,
+)
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement, supports
 from gseek.errors import InputError, ParseError, UnsupportedFeatureError
 from gseek.execution import CommandPlan
@@ -29,6 +35,13 @@ _DEFAULT_MAX_DISTANCE = 0.1
 _ALLOWED_PARAMS = frozenset(
     {"k", "sketch_size", "seed", "max_distance", "mode", "threads", "reads"}
 )
+#: mash hashes k-mers into 64 bits; ``mash sketch -k`` caps k at 32.
+_NUMERIC_PARAMS = {
+    "k": NumericParam(integer=True, minimum=1, maximum=32),
+    "sketch_size": NumericParam(integer=True, minimum=1),
+    "seed": NumericParam(integer=True, minimum=0),
+    "max_distance": NumericParam(minimum=0, maximum=1),
+}
 
 
 class MashAdapter(BaseAdapter):
@@ -362,6 +375,7 @@ def _validate_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
             f"unsupported mash parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
+    check_numeric_params(params, _NUMERIC_PARAMS, backend="mash")
     return {str(key): value for key, value in params.items()}
 
 

@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Numeric and enumerated adapter params are type- and range-checked before
+  planning (`NumericParam` / `check_numeric_params` / `check_pattern_param`
+  in `gseek.adapters.base`), so an option-like value such as
+  `"--no-self-hits"` raises `UnsupportedFeatureError` instead of reaching the
+  tool's argv: DIAMOND `evalue`/`max_targets`/`min_identity`/`query_cover`;
+  BLAST `evalue`/`max_targets`/`min_identity`/`culling_limit`/`max_hsps`/
+  `qcov_hsp_perc`/`word_size`/`strand`/`dust`/`seg`; BWA/BWA-MEM2 value
+  params, `algorithm`, `block_size`, `x`, and `H` (must start with `@`; a
+  bare path would make bwa read that file into the header); Bowtie 2
+  `score_min`; MUMmer `min_cluster`/`min_match`; mash
+  `k`/`sketch_size`/`seed`/`max_distance`; sourmash
+  `k`/`scaled`/`threshold`/`threshold_bp`/`num_results`. Values must be real
+  JSON numbers (`--param k=21`, not `k="21"`); BWA `block_size` also takes
+  a `K`/`M`/`G`-suffixed string (`"10M"`).
+
+- **`ispcr` primer limits**: `PrimerPair` (and so `read_primers`) rejects
+  primers longer than 100 nt (`MAX_PRIMER_LENGTH`) or with fewer than half
+  A/C/G/T bases, and caps `max_mismatches` at a quarter of the shorter primer
+  (minimum 2) and `max_edits` at that and 5 (`MAX_PRIMER_EDITS`); `ispcr`
+  checks run-wide budgets before scanning. A crafted primer table (e.g. a
+  100,000 nt or all-`N` primer) could otherwise stall a scan for hours.
+- The gapped pass verifies each candidate with one banded, early-abandoning
+  edit-distance matrix instead of one full matrix per span (same results).
+
 ### Fixed
 
 - **bwa / bwa-mem2 / skani**: `plan_index` no longer rejects parameters that
@@ -20,6 +46,7 @@ All notable changes to this project are documented here. The format follows
   parameters". Found while wiring bwa-mem2 into gside's read screening.
 
 ### Added
+
 - **`gseek.testing`**: parity and golden-fixture tooling for consumers and
   adapter authors. Golden fixtures carry a provenance header
   (`write_fixture` / `read_fixture` / `fixture_provenance`: tool, version,
@@ -33,16 +60,6 @@ All notable changes to this project are documented here. The format follows
   `gmlst_mummer_fields`) encode dev/compatibility.md §5.1 by name. Proven
   golden files for diamond (blastp/blastx), bowtie2 (unpaired, local `-k 5`)
   and fastani live under `tests/parity/golden/`.
-
-### Security
-- **`ispcr` primer limits**: `PrimerPair` (and so `read_primers`) rejects
-  primers longer than 100 nt (`MAX_PRIMER_LENGTH`) or with fewer than half
-  A/C/G/T bases, and caps `max_mismatches` at a quarter of the shorter primer
-  (minimum 2) and `max_edits` at that and 5 (`MAX_PRIMER_EDITS`); `ispcr`
-  checks run-wide budgets before scanning. A crafted primer table (e.g. a
-  100,000 nt or all-`N` primer) could otherwise stall a scan for hours.
-- The gapped pass verifies each candidate with one banded, early-abandoning
-  edit-distance matrix instead of one full matrix per span (same results).
 
 ## [0.10.6] - 2026-12-04
 

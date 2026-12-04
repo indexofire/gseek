@@ -22,7 +22,7 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import finite_float, result_lines
+from gseek.adapters.base import NumericParam, check_numeric_params, finite_float, result_lines
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement
 from gseek.errors import ParseError, UnsupportedFeatureError
 from gseek.execution import CommandPlan
@@ -74,6 +74,12 @@ _ALLOWED_PARAMS = frozenset(
         "timeout_s",
     }
 )
+_NUMERIC_PARAMS = {
+    "evalue": NumericParam(minimum=0, exclusive_minimum=True),
+    "max_targets": NumericParam(integer=True, minimum=0),  # 0 = report all targets
+    "min_identity": NumericParam(minimum=0, maximum=100, nullable=True),
+    "query_cover": NumericParam(minimum=0, maximum=100, nullable=True),
+}
 _INDEX_ARTIFACTS = ("targets.dmnd",)
 _DEFAULT_EVALUE = 1e-5
 _DEFAULT_MAX_TARGETS = 500
@@ -293,6 +299,7 @@ def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
             context={"params": ", ".join(sorted(unknown))},
         )
     _task_from(params)
+    check_numeric_params(params, _NUMERIC_PARAMS, backend="DIAMOND")
     sensitivity = params.get("sensitivity")
     if sensitivity is not None and str(sensitivity) not in _SENSITIVITY_FLAGS:
         raise UnsupportedFeatureError(

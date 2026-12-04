@@ -13,7 +13,13 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import finite_float, iter_data_lines, result_lines
+from gseek.adapters.base import (
+    NumericParam,
+    check_numeric_params,
+    finite_float,
+    iter_data_lines,
+    result_lines,
+)
 from gseek.capabilities import BackendSpec, Capabilities, ToolchainProbe, ToolRequirement
 from gseek.errors import ParseError, ToolNotFoundError, ToolVersionError, UnsupportedFeatureError
 from gseek.execution import CommandPlan, ToolProbe, ToolResolver
@@ -24,6 +30,10 @@ from gseek.types import IndexScope, InputKind, JsonValue, OutputKind, Strand
 _ALLOWED_PARAMS = frozenset({"maxmatch", "min_cluster", "min_match", "threads"})
 _DEFAULT_MIN_CLUSTER = 20
 _DEFAULT_MIN_MATCH = 20
+_NUMERIC_PARAMS = {
+    "min_cluster": NumericParam(integer=True, minimum=1),
+    "min_match": NumericParam(integer=True, minimum=1),
+}
 
 
 class MummerAdapter(BaseAdapter):
@@ -227,6 +237,7 @@ def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
             f"unsupported MUMmer parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
+    check_numeric_params(params, _NUMERIC_PARAMS, backend="MUMmer")
     return {str(key): value for key, value in params.items()}
 
 
