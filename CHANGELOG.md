@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `replay` resolves its default `base_dir` from the manifest's real
+  location (symlinks followed), the base `verify` already used, so a
+  symlinked manifest verifies and replays against one directory; with
+  `strict_paths=True` a rejected path is reported by its recorded text,
+  never by the symlink target it resolves to. `strict_paths` stays
+  opt-in: by default `verify` / `replay` read the paths a manifest
+  records wherever they live.
 - **blastx reverse frames were reported as `+`**: a nucleotide query aligned
   to a protein subject in a reverse frame has `qstart > qend`, while the
   protein coordinates never descend. BLAST and DIAMOND parsers read the strand

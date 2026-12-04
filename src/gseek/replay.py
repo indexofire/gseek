@@ -59,11 +59,12 @@ def replay(
     used. Commands recorded in the manifest are never executed. Replay is not a
     sandbox: it reads the recorded paths and invokes the configured tools.
     ``strict_paths=True`` confines every resolved input/target path to
-    ``base_dir`` (or the manifest's directory).
+    ``base_dir`` (or the manifest's real directory); use it for a manifest you
+    do not trust.
     """
     path = Path(manifest)
     document = read_manifest(path)
-    root = Path(base_dir) if base_dir is not None else path.parent
+    root = Path(base_dir) if base_dir is not None else path.resolve().parent
     if check and document.result_hash is None:
         raise ManifestError(
             "replay --check requires a manifest with a result_hash",
@@ -235,7 +236,7 @@ def _resolve(value: str, root: Path, *, strict: bool = False) -> Path:
         if not resolved.is_relative_to(base):
             raise ManifestError(
                 f"manifest path escapes the base directory: {value!r}",
-                context={"path": str(resolved), "base_dir": str(base)},
+                context={"path": value, "base_dir": str(base)},
             )
     return resolved
 

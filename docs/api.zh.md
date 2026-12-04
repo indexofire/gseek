@@ -279,7 +279,7 @@ print(result.matches, result.issues)
 
 Replay 按 manifest 让适配器重新规划；绝不执行保存的 argv。`check=True` 要求
 manifest 记录 `result_hash`，任何校验问题都会失败，并比较新的结果哈希。
-`strict_paths=True` 把解析后的路径限制在 `base_dir` 内，但 replay 仍不是沙箱。
+`strict_paths=True` 把解析后的路径限制在 `base_dir` 内（默认为 manifest 的真实目录，与 `verify` 一致），但 replay 仍不是沙箱。
 
 ### 2.9 消费者切换：`gseek.compat`
 

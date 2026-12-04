@@ -418,7 +418,9 @@ def verify(
     a legacy manifest are resolved against the manifest's directory, matching
     :func:`gseek.replay`. New manifests record absolute input paths.
     ``strict_paths=True`` additionally requires every resolved path to stay
-    inside ``base_dir`` (or the current directory for in-memory manifests).
+    inside ``base_dir`` (or the current directory for in-memory manifests); a
+    path outside it is reported as ``*_PATH_OUTSIDE_BASE`` and is never opened,
+    which is the mode to use for a manifest you do not trust.
     """
     if isinstance(manifest, RunManifest):
         document = manifest
@@ -440,7 +442,12 @@ def replay(
     executor: Executor | None = None,
     store: IndexStore | None = None,
 ) -> ReplayResult:
-    """Re-run a manifest recipe by re-planning through its adapter."""
+    """Re-run a manifest recipe by re-planning through its adapter.
+
+    ``strict_paths=True`` confines every resolved path to ``base_dir``
+    (default: the manifest's directory); use it for a manifest you do not
+    trust.
+    """
     return _replay(
         manifest,
         check=check,

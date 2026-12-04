@@ -291,7 +291,8 @@ print(result.matches, result.issues)
 Replay re-plans through the adapter from the manifest; it never executes stored
 argv. `check=True` requires a recorded `result_hash`, fails on any verification
 issue, and compares the new result hash. `strict_paths=True` confines resolved
-paths to `base_dir`, but replay is still not a sandbox.
+paths to `base_dir` (default: the manifest's real directory, the base
+`verify` uses), but replay is still not a sandbox.
 
 ### 2.9 Consumer switch: `gseek.compat`
 

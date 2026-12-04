@@ -73,7 +73,7 @@ def _build_parser() -> argparse.ArgumentParser:
     manifest_verify.add_argument(
         "--strict-paths",
         action="store_true",
-        help="require every resolved path to stay inside --base-dir",
+        help=("require every resolved path to stay inside --base-dir (for untrusted manifests)"),
     )
     manifest_verify.add_argument("--json", action="store_true")
 
@@ -84,7 +84,7 @@ def _build_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument(
         "--strict-paths",
         action="store_true",
-        help="require every resolved path to stay inside --base-dir",
+        help=("require every resolved path to stay inside --base-dir (for untrusted manifests)"),
     )
     verify_parser.add_argument("--json", action="store_true")
 
@@ -94,7 +94,7 @@ def _build_parser() -> argparse.ArgumentParser:
     replay_parser.add_argument(
         "--strict-paths",
         action="store_true",
-        help="require every resolved path to stay inside --base-dir",
+        help=("require every resolved path to stay inside --base-dir (for untrusted manifests)"),
     )
     replay_parser.add_argument(
         "--check",
