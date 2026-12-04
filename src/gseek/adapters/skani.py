@@ -100,7 +100,12 @@ class SkaniAdapter(BaseAdapter):
         return IndexPlan(
             commands=(CommandPlan(argv=tuple(argv), label="skani sketch references"),),
             entry="db",
-            artifacts=("db/index.db", "db/sketches.db", "db/markers.bin"),
+            # Glob patterns, because skani 0.4 renamed the database files to
+            # index.db2 / sketches.db2 / markers.bin2 (so an older binary fails
+            # to find them instead of misreading them) while 0.2-0.3 write
+            # index.db / sketches.db / markers.bin. The index key carries the
+            # tool version, so each binary only ever reuses its own layout.
+            artifacts=("db/index.db*", "db/sketches.db*", "db/markers.bin*"),
             params=self.index_params(request.params),
         )
 

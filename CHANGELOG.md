@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **skani 0.4**: the adapter declared the pre-0.4 database files
+  (`db/index.db`, `db/sketches.db`) as index artifacts, so every index build
+  on skani >= 0.4 failed with "index artifacts missing after build" — 0.4
+  renamed them `index.db2` / `sketches.db2` / `markers.bin2` so older
+  binaries would not misread them. The declared artifacts are now patterns
+  that match either layout; the index key already carries the tool version,
+  so each binary only reuses sketches it wrote itself. Prebuilt databases
+  passed as `external_reference` were never affected. Found by the nightly
+  integration job once it could run.
+
 ## [0.10.7] - 2026-12-04
 
 ### Added
