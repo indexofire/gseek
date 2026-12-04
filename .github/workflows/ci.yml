@@ -80,7 +80,12 @@ jobs:
         with:
           run-install: false
       - name: Install alignment tools
-        run: pixi add blast minimap2 mummer4 kma bwa mash sourmash skani
+        # The workspace lists only conda-forge; the aligners live on bioconda.
+        # Append it so conda-forge keeps priority, then install one tool per
+        # backend so every real-tool test runs instead of skipping.
+        run: |
+          pixi workspace channel add bioconda
+          pixi add blast minimap2 mummer4 kma bwa mash sourmash skani bwa-mem2 bowtie2 diamond fastani sylph
       - name: Install test tooling
         run: pixi add pytest pytest-cov
       - name: Integration tests
