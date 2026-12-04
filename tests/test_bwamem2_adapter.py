@@ -150,3 +150,15 @@ def test_registered_as_builtin() -> None:
         assert "bwa-mem2" in fastq
     finally:
         _reset_for_tests()
+
+
+def test_plan_index_accepts_align_only_params(tmp_path: Path) -> None:
+    """The index-building run must accept what the align-only rerun accepts."""
+    index_dir = tmp_path / "index"
+    plan = BwaMem2Adapter().plan_index(
+        IndexRequest(target=(_targets(tmp_path),), params={"secondary": "all", "min_score": 20}),
+        PlanContext(workspace=index_dir, index_dir=index_dir),
+    )
+    assert plan is not None
+    assert plan.commands[0].argv[:2] == ("bwa-mem2", "index")
+    assert plan.params == {}

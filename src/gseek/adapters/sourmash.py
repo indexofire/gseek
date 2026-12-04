@@ -17,7 +17,7 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import finite_float
+from gseek.adapters.base import NumericParam, check_numeric_params, finite_float
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement, supports
 from gseek.errors import ParseError, UnsupportedFeatureError
 from gseek.execution import CommandPlan
@@ -41,6 +41,15 @@ _ALLOWED_PARAMS = frozenset(
         "threads",
     }
 )
+#: ``k`` and ``scaled`` are joined into one ``-p k=..,scaled=..`` param string,
+#: so they must be integers (a string could append extra sketch params).
+_NUMERIC_PARAMS = {
+    "k": NumericParam(integer=True, minimum=1),
+    "scaled": NumericParam(integer=True, minimum=1),
+    "threshold": NumericParam(minimum=0, maximum=1),
+    "threshold_bp": NumericParam(minimum=0),
+    "num_results": NumericParam(integer=True, minimum=0),
+}
 
 
 class SourmashAdapter(BaseAdapter):
@@ -457,6 +466,7 @@ def _validate_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
             f"unsupported sourmash parameters: {sorted(unknown)}",
             context={"params": ", ".join(sorted(unknown))},
         )
+    check_numeric_params(params, _NUMERIC_PARAMS, backend="sourmash")
     return {str(key): value for key, value in params.items()}
 
 

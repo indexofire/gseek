@@ -4,6 +4,7 @@ import json
 import sys
 from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -19,13 +20,19 @@ from gseek.adapter import (
 )
 from gseek.api import verify
 from gseek.capabilities import ToolchainProbe
-from gseek.errors import ConfigError, ExecutionError, IndexBuildError, InputError, ParseError
+from gseek.errors import (
+    ConfigError,
+    ExecutionError,
+    IndexBuildError,
+    InputError,
+    ParseError,
+)
 from gseek.execution import CommandPlan, Executor, ToolProbe
 from gseek.index import IndexPolicy, IndexStore
 from gseek.model import AlignmentRecord, IndexRef
 from gseek.provenance import read_manifest, verify_manifest
 from gseek.runner import run_alignment, run_distance
-from gseek.types import InputKind, JsonValue
+from gseek.types import InputKind, JsonValue, Strand
 from gseek.views import to_jsonl, to_tsv
 
 
@@ -551,3 +558,30 @@ def test_parse_failure_manifest_audits_streamed_command(fasta_pair, tmp_path: Pa
     document = json.loads(destination.read_text(encoding="utf-8"))
     assert document["status"] == "failed"
     assert document["commands"], "streamed command must be audited on parse failure"
+
+
+class RecordingIndexAdapter(FakeAdapter):
+    """Remembers which parameters ``plan_index`` was handed."""
+
+    index_params_seen: ClassVar[list[dict[str, JsonValue]]] = []
+
+    def plan_index(self, request: IndexRequest, ctx: PlanContext) -> IndexPlan:
+        type(self).index_params_seen.append(dict(request.params))
+        return super().plan_index(request, ctx)
+
+
+def test_plan_index_receives_the_full_parameter_set(fasta_pair, tmp_path: Path) -> None:
+    """Adapters derive index settings from every parameter (blast needs ``task``).
+
+    So ``plan_index`` sees the same mapping ``plan_align`` does, on a cold
+    cache as on a warm one; adapters must not reject align-only keys there.
+    """
+    query, target = fasta_pair
+    RecordingIndexAdapter.index_params_seen = []
+    result = run_alignment(
+        AlignRequest(query=(query,), target=(target,), params={"reverse": True}),
+        adapter=RecordingIndexAdapter(),
+        store=IndexStore(tmp_path / "cache"),
+    )
+    assert RecordingIndexAdapter.index_params_seen == [{"reverse": True}]
+    assert result.records[0].strand is Strand.MINUS

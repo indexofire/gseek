@@ -338,3 +338,32 @@ def test_parse_sam_skips_blank_lines(tmp_path: Path) -> None:
     ]
     records = _parse(lines, tmp_path=tmp_path)
     assert len(records) == 1
+
+
+def test_plan_index_accepts_align_only_params(tmp_path: Path) -> None:
+    """``plan_index`` sees the whole parameter set, also on a cold cache.
+
+    Rejecting align-only keys here made the first run of a request fail while
+    a rerun with the cached index (``plan_align`` only) succeeded.
+    """
+    target = _targets(tmp_path)
+    index_dir = tmp_path / "index"
+    plan = BwaAdapter().plan_index(
+        IndexRequest(
+            target=(target,),
+            params={"secondary": "all", "read_group": "@RG\tID:x", "min_score": 30},
+        ),
+        PlanContext(workspace=index_dir, index_dir=index_dir),
+    )
+    assert plan is not None
+    # Only index-relevant keys describe the cached artifact.
+    assert plan.params == {}
+
+
+def test_plan_index_still_rejects_unknown_params(tmp_path: Path) -> None:
+    target = _targets(tmp_path)
+    with pytest.raises(UnsupportedFeatureError, match="unsupported BWA parameters"):
+        BwaAdapter().plan_index(
+            IndexRequest(target=(target,), params={"seconary": "all"}),
+            PlanContext(workspace=tmp_path),
+        )

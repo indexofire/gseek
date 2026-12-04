@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import gseek
+from conftest import backend_ready
 from gseek.index import IndexStore
 
 pytestmark = pytest.mark.integration
@@ -80,7 +81,7 @@ def test_sourmash_gather(tmp_path: Path) -> None:
     assert gseek.verify(result.manifest) == ()
 
 
-@pytest.mark.skipif(shutil.which("skani") is None, reason="skani not installed")
+@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.2.0 not installed")
 def test_skani_ani_and_index_reuse(tmp_path: Path) -> None:
     random.seed(20261026)
     sequence = "".join(random.choice("ACGT") for _ in range(5000))
@@ -126,7 +127,7 @@ def test_replay_real_blast_manifest(tmp_path: Path) -> None:
     assert outcome.result_hash == first.manifest.result_hash
 
 
-@pytest.mark.skipif(shutil.which("skani") is None, reason="skani not installed")
+@pytest.mark.skipif(not backend_ready("skani"), reason="skani >= 0.2.0 not installed")
 def test_skani_index_params_end_to_end(tmp_path: Path) -> None:
     random.seed(20261027)
     sequence = "".join(random.choice("ACGT") for _ in range(5000))

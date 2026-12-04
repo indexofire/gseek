@@ -50,3 +50,25 @@ def test_bwamem2_index_artifacts_are_validated(work: Path) -> None:
         "targets.bwt.2bit.64",
         "targets.pac",
     )
+
+
+def test_bwamem2_align_params_work_on_cold_and_warm_cache(
+    work: Path, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """One request, one outcome: the run that builds the index must accept the
+    same parameters as the reruns that reuse it."""
+    if shutil.which("bwa-mem2") is None:
+        pytest.skip("bwa-mem2 not installed")
+    monkeypatch.setenv("GSEEK_CACHE_DIR", str(tmp_path_factory.mktemp("gseek-cache")))
+    request = {
+        "query": FIXTURES / "reads.fq",
+        "target": FIXTURES / "ref.fa",
+        "backend": "bwa-mem2",
+        "params": {"secondary": "all"},
+        "work_dir": work,
+    }
+    cold = align(**request)
+    warm = align(**request)
+    assert cold.index is not None and cold.index.cache_hit is False
+    assert warm.index is not None and warm.index.cache_hit is True
+    assert [r.query_id for r in cold.records] == [r.query_id for r in warm.records]

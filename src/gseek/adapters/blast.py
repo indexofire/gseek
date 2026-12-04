@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
@@ -16,7 +17,14 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import finite_float, iter_data_lines, result_lines
+from gseek.adapters.base import (
+    NumericParam,
+    check_numeric_params,
+    check_pattern_param,
+    finite_float,
+    iter_data_lines,
+    result_lines,
+)
 from gseek.capabilities import BackendSpec, Capabilities, ToolchainProbe, ToolRequirement
 from gseek.errors import (
     ConfigError,
@@ -115,6 +123,26 @@ _ALLOWED_PARAMS = frozenset(
 )
 _DEFAULT_EVALUE = 1e-5
 _DEFAULT_MAX_TARGETS = 500
+_NUMERIC_PARAMS = {
+    "evalue": NumericParam(minimum=0, exclusive_minimum=True),
+    "max_targets": NumericParam(integer=True, minimum=1),
+    "max_target_seqs": NumericParam(integer=True, minimum=1),
+    "min_identity": NumericParam(minimum=0, maximum=100),
+    "perc_identity": NumericParam(minimum=0, maximum=100),
+    "culling_limit": NumericParam(integer=True, minimum=0, nullable=True),
+    "max_hsps": NumericParam(integer=True, minimum=1, nullable=True),
+    "qcov_hsp_perc": NumericParam(minimum=0, maximum=100, nullable=True),
+    "word_size": NumericParam(integer=True, minimum=1, nullable=True),
+}
+_STRAND_RE = re.compile(r"plus|minus|both")
+#: ``-dust`` / ``-seg`` take ``yes``/``no`` or their numeric triples.
+_FILTER_RES = {
+    "dust": (re.compile(r"yes|no|\d+ \d+ \d+"), "'yes', 'no' or 'LEVEL WINDOW LINKER'"),
+    "seg": (
+        re.compile(r"yes|no|\d+ \d+(?:\.\d+)? \d+(?:\.\d+)?"),
+        "'yes', 'no' or 'WINDOW LOCUT HICUT'",
+    ),
+}
 
 
 class BlastAdapter(BaseAdapter):
@@ -464,6 +492,13 @@ def _validated_params(params: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
     _task_from(params)
     _dbtype_for(params)
     _external_db(params)
+    check_numeric_params(params, _NUMERIC_PARAMS, backend="blast")
+    check_pattern_param(
+        params, "strand", _STRAND_RE, backend="blast", expected="'plus', 'minus' or 'both'"
+    )
+    for name, (pattern, expected) in _FILTER_RES.items():
+        if not isinstance(params.get(name), bool):
+            check_pattern_param(params, name, pattern, backend="blast", expected=expected)
     return {str(key): value for key, value in params.items()}
 
 
