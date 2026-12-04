@@ -8,6 +8,34 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **blastx reverse frames were reported as `+`**: a nucleotide query aligned
+  to a protein subject in a reverse frame has `qstart > qend`, while the
+  protein coordinates never descend. BLAST and DIAMOND parsers read the strand
+  only from `sstart > send`, so every reverse-frame `blastx` hit came back as
+  plus-strand with sorted query coordinates. Both now pick the signal by task
+  (`qstart > qend` for blastx, `sstart > send` for nucleotide subjects,
+  always `+` for blastp).
+- **minimap2 `-H` is a bare switch**: the adapter emitted `-H <value>`, and
+  minimap2 read the value as another input file (`failed to open file '1'`).
+  `H: true` now produces a lone `-H`; non-boolean values are rejected.
+- **Bowtie 2 null optional params**: `{"max_hits": None}` or
+  `{"score_min": None}` kept the key, bypassed the adapter's default and emitted
+  `"None"` as an argv value (`-k None`, `--score-min None`). Null-valued
+  optional keys are dropped after validation; explicit nulls for non-nullable
+  numeric params are still rejected as before.
+- **`ispcr` short-primer false negatives**: the seed-and-verify scan used fewer
+  than `mismatches + 1` seeds when the primer was short (or mostly degenerate),
+  so a valid site whose mismatches hid every seed was silently missed. When the
+  pigeonhole guarantee cannot be met, the scanner now sweeps every position,
+  and the optional Rust accelerator is bypassed for those combinations (its
+  fixed 6 nt seed scheme cannot guarantee coverage there).
+- **`ispcr` result provenance, primer files and CLI JSON**: the
+  `gseek.ispcr/1` document now records each pair's effective `max_edits` and
+  any run-wide `min_size`/`max_size` overrides; primer files accept a
+  `max_edits` column/key and keep an explicit `min_size: 0`/`max_size: 0`
+  instead of replacing it with the defaults; multi-query JSON output keeps the
+  complete parameter set (including `--max-mismatches 0`) and counts a positive
+  pair once in the merged summary instead of once per query file.
 - **skani 0.4**: the adapter declared the pre-0.4 database files
   (`db/index.db`, `db/sketches.db`) as index artifacts, so every index build
   on skani >= 0.4 failed with "index artifacts missing after build" — 0.4
@@ -63,9 +91,15 @@ All notable changes to this project are documented here. The format follows
   bare path would make bwa read that file into the header); Bowtie 2
   `score_min`; MUMmer `min_cluster`/`min_match`; mash
   `k`/`sketch_size`/`seed`/`max_distance`; sourmash
-  `k`/`scaled`/`threshold`/`threshold_bp`/`num_results`. Values must be real
-  JSON numbers (`--param k=21`, not `k="21"`); BWA `block_size` also takes
-  a `K`/`M`/`G`-suffixed string (`"10M"`).
+  `k`/`scaled`/`threshold`/`threshold_bp`/`num_results`; minimap2
+  `k`/`w`/`f`/`g`/`G`/`A`/`B`/`O`/`E`/`z`/`s`/`N`/`p`/`m`/`n`/`r`/`e`/`U`/`K`/`I`
+  and the `cigar`/`md`/`eqx`/`H` switches; KMA `k`/`m`/`min_length` and the
+  `hc`/`orf`/`cds` switches; skani
+  `min_af`/`both_min_af`/`num_results`/`compression_factor`/
+  `marker_compression` and the `detailed`/`ci`/`short_header` switches.
+  Values must be real JSON numbers (`--param k=21`, not `k="21"`); BWA
+  `block_size` and minimap2 size options also take a `K`/`M`/`G`-suffixed
+  string (`"10M"`), and minimap2 pair options take `"6,26"`.
 
 - **`ispcr` primer limits**: `PrimerPair` (and so `read_primers`) rejects
   primers longer than 100 nt (`MAX_PRIMER_LENGTH`) or with fewer than half

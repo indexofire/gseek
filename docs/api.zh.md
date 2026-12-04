@@ -630,8 +630,10 @@ assembly.fna  HS55_1  ctg3    1250   1583 334   0       0
 | 上限 | 种子+校验检索；每个种子最多校验 4096 个命中，低复杂度目标不会拖爆运行时间 |
 
 引物表为 TSV（`name`、`forward`、`reverse`，可选 `min_size`、`max_size`、
-`max_mismatches`）或 `gseek.primers/1` JSON。结果文档为 `gseek.ispcr/1`：每个扩增子
-都带产物大小、两个引物位点与各自错配数，无需重跑即可复核。
+`max_mismatches`、`max_edits`）或 `gseek.primers/1` JSON。结果文档为 `gseek.ispcr/1`：每个扩增子
+都带产物大小、两个引物位点与各自错配数，无需重跑即可复核；文档同时记录每对引物
+生效的 `max_mismatches`/`max_edits`，以及运行级尺寸覆盖
+（`min_size_override`/`max_size_override`）。
 
 ## 14. 双序列比对
 

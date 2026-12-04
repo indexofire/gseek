@@ -577,7 +577,7 @@ def _cmd_pairwise(args: argparse.Namespace) -> int:
 
 
 def _cmd_ispcr(args: argparse.Namespace) -> int:
-    from gseek.ispcr import DEFAULT_MAX_MISMATCHES, ispcr, read_primers
+    from gseek.ispcr import ispcr, read_primers
 
     pairs: list[object] = []
     for primer_path in args.primers:
@@ -594,9 +594,11 @@ def _cmd_ispcr(args: argparse.Namespace) -> int:
 
     documents = []
     rows: list[dict[str, Any]] = []
+    positive: set[str] = set()
     for query in args.query:
         result = ispcr(query, pairs, **kwargs)  # type: ignore[arg-type]
         documents.append(result.to_document())
+        positive.update(result.pairs)
         for amplicon in result.amplicons:
             rows.append(
                 {
@@ -618,14 +620,15 @@ def _cmd_ispcr(args: argparse.Namespace) -> int:
             else {
                 "schema": documents[0]["schema"],
                 "tool": documents[0]["tool"],
-                "params": {"max_mismatches": args.max_mismatches or DEFAULT_MAX_MISMATCHES},
+                # All queries share one call, so the first document carries the
+                # complete parameter set (including max_edits and the size
+                # overrides); copying it keeps e.g. --max-mismatches 0.
+                "params": dict(documents[0]["params"]),
                 "primers": documents[0]["primers"],
                 "files": [entry for document in documents for entry in document["files"]],
                 "summary": {
                     "pairs_tested": documents[0]["summary"]["pairs_tested"],
-                    "pairs_positive": sum(
-                        document["summary"]["pairs_positive"] for document in documents
-                    ),
+                    "pairs_positive": len(positive),
                 },
             }
         )

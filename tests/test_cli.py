@@ -123,3 +123,33 @@ def test_distance_external_reference_flag(monkeypatch, capsys) -> None:
     assert rc == 0
     assert captured["external_reference"] is True
     assert json.loads(capsys.readouterr().out)["schema"] == "gseek.distance/1"
+
+
+def test_ispcr_json_keeps_all_params_for_multiple_queries(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forward = "ACGT" * 5
+    reverse = "TTTTGGGGCCCCAAAATTTT"
+    complement = str.maketrans("ACGT", "TGCA")
+    genome = forward + "A" * 100 + reverse.translate(complement)[::-1]
+    primer_table = tmp_path / "primers.tsv"
+    primer_table.write_text(f"name\tforward\treverse\np\t{forward}\t{reverse}\n", encoding="utf-8")
+    queries = []
+    for name in ("one.fna", "two.fna"):
+        path = tmp_path / name
+        path.write_text(f">ctg\n{genome}\n", encoding="utf-8")
+        queries.append(path)
+
+    argv = ["ispcr", "--primers", str(primer_table), "--format", "json"]
+    for query in queries:
+        argv.extend(["--query", str(query)])
+    argv.extend(["--max-mismatches", "0", "--max-edits", "1", "--min-size", "100"])
+    assert main(argv) == 0
+
+    document = json.loads(capsys.readouterr().out)
+    assert document["params"]["max_mismatches"] == 0
+    assert document["params"]["max_edits"] == 1
+    assert document["params"]["min_size_override"] == 100
+    assert len(document["files"]) == 2
+    # One pair amplified in both files: the merged summary counts pairs once.
+    assert document["summary"] == {"pairs_tested": 1, "pairs_positive": 1}
