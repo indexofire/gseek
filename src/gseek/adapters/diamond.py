@@ -22,13 +22,19 @@ from gseek.adapter import (
     ParseContext,
     PlanContext,
 )
-from gseek.adapters.base import NumericParam, check_numeric_params, finite_float, result_lines
+from gseek.adapters.base import (
+    NumericParam,
+    blast_strand,
+    check_numeric_params,
+    finite_float,
+    result_lines,
+)
 from gseek.capabilities import BackendSpec, Capabilities, ToolRequirement
 from gseek.errors import ParseError, UnsupportedFeatureError
 from gseek.execution import CommandPlan
 from gseek.io import merge_fasta
 from gseek.model import AlignmentRecord, IndexRef
-from gseek.types import IndexScope, InputKind, JsonValue, Molecule, OutputKind, Strand
+from gseek.types import IndexScope, InputKind, JsonValue, Molecule, OutputKind
 
 #: Fixed 16-column layout: BLAST outfmt 6 with ``gaps`` (gap bases) so match
 #: counts are exact rather than a lower bound derived from gap openings.
@@ -221,6 +227,7 @@ class DiamondAdapter(BaseAdapter):
                 context={"backend": "diamond"},
             )
         target_filter = ctx.request.target_filter
+        task = _task_from(ctx.request.params)
         path = str(ctx.plan.result_files[0]) if ctx.plan.result_files else None
         for line_number, line in enumerate(result_lines(ctx, None), start=1):
             line = line.rstrip("\r\n")
@@ -258,7 +265,7 @@ class DiamondAdapter(BaseAdapter):
             sseqid = fields[1]
             if target_filter is not None and sseqid not in target_filter:
                 continue
-            strand = Strand.MINUS if sstart > send else Strand.PLUS
+            strand = blast_strand(task, qstart=qstart, qend=qend, sstart=sstart, send=send)
             yield AlignmentRecord(
                 query_id=fields[0],
                 target_id=sseqid,

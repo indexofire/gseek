@@ -632,3 +632,20 @@ def test_validate_tools_probes_task_binary_on_demand(tmp_path: Path) -> None:
     bindings = BlastAdapter().validate_tools(request, lazy_probe, resolver)
     assert bindings is not None and "blastx" in bindings
     assert Path(str(bindings["blastx"])).name == "blastx"
+
+
+def test_parse_blastx_reverse_frame_is_minus_strand(tmp_path: Path) -> None:
+    """blastx aligns a nucleotide query to protein subjects: the reverse frame
+    shows up as qstart > qend, because protein coordinates never descend."""
+    (record,) = _parse(
+        [
+            _row(
+                qstart="303", qend="4", sstart="1", send="100", qlen="303", slen="100", length="100"
+            )
+        ],
+        params={"task": "blastx"},
+        tmp_path=tmp_path,
+    )
+    assert record.strand is Strand.MINUS
+    assert (record.query_start, record.query_end) == (3, 303)
+    assert (record.target_start, record.target_end) == (0, 100)

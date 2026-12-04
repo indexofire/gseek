@@ -19,6 +19,7 @@ from gseek.adapter import (
 )
 from gseek.adapters.base import (
     NumericParam,
+    blast_strand,
     check_numeric_params,
     check_pattern_param,
     finite_float,
@@ -36,7 +37,7 @@ from gseek.errors import (
 from gseek.execution import CommandPlan, ToolResolver, version_at_least
 from gseek.io import merge_fasta
 from gseek.model import AlignmentRecord, IndexRef
-from gseek.types import IndexScope, InputKind, JsonValue, Molecule, OutputKind, Strand
+from gseek.types import IndexScope, InputKind, JsonValue, Molecule, OutputKind
 
 _OUTFMT_FIELDS = (
     "qseqid",
@@ -409,6 +410,7 @@ class BlastAdapter(BaseAdapter):
             raise ParseError("alignment parser received a non-alignment request")
         target_filter = ctx.request.target_filter
 
+        task = _task_from(ctx.request.params)
         lines = result_lines(ctx, stream)
         path = str(ctx.plan.result_files[0]) if ctx.plan.result_files else None
         for line_number, line in iter_data_lines(lines, skip_prefixes=("#",)):
@@ -457,7 +459,7 @@ class BlastAdapter(BaseAdapter):
             if target_filter is not None and sseqid not in target_filter:
                 continue
 
-            strand = Strand.MINUS if sstart > send else Strand.PLUS
+            strand = blast_strand(task, qstart=qstart, qend=qend, sstart=sstart, send=send)
             yield AlignmentRecord(
                 query_id=qseqid,
                 target_id=sseqid,

@@ -382,11 +382,13 @@ def test_parse_stream_lines(tmp_path: Path) -> None:
     assert record.identity == 100.0 and record.matches == 10
 
 
-def test_parse_reverse_hit_uses_minus_strand_and_sorted_coordinates(tmp_path: Path) -> None:
-    # sstart > send marks a minus-strand hit (BLAST outfmt 6 convention).
+def test_parse_blastp_hit_sorts_coordinates_and_has_no_strand(tmp_path: Path) -> None:
+    # blastp is protein against protein: the subject has no strand, so the
+    # coordinates are sorted defensively and the record stays "+". A reverse
+    # nucleotide query is a blastx case (see the reverse-frame test above).
     line = "q1\trefA\t99.0\t10\t0\t0\t1\t10\t20\t11\t1e-20\t50.0\t10\t30\t0"
     (record,) = _parse([line], tmp_path=tmp_path)
-    assert record.strand is Strand.MINUS
+    assert record.strand is Strand.PLUS
     assert record.target_start == 10 and record.target_end == 20
 
 
@@ -463,3 +465,31 @@ def test_registered_as_builtin() -> None:
         )
     finally:
         _reset_for_tests()
+
+
+def test_parse_blastx_reverse_frame_is_minus_strand(tmp_path: Path) -> None:
+    """A reverse-frame blastx hit descends on the nucleotide query, while the
+    protein subject stays ascending (there is no subject strand to read)."""
+    line = "\t".join(
+        [
+            "qrev",
+            "prot1",
+            "100",
+            "100",
+            "0",
+            "0",
+            "303",
+            "4",
+            "1",
+            "100",
+            "1e-50",
+            "200",
+            "303",
+            "100",
+            "0",
+        ]
+    )
+    (record,) = _parse([line], tmp_path=tmp_path, params={"task": "blastx"})
+    assert record.strand is Strand.MINUS
+    assert (record.query_start, record.query_end) == (3, 303)
+    assert (record.target_start, record.target_end) == (0, 100)

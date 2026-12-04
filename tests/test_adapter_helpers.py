@@ -6,6 +6,7 @@ import pytest
 
 from gseek.adapter import AlignPlan, AlignRequest, ParseContext
 from gseek.adapters.base import (
+    blast_strand,
     float_or_none,
     iter_data_lines,
     parse_cigar,
@@ -107,3 +108,23 @@ def test_parse_cigar_edge_semantics() -> None:
     runs = parse_cigar("10M2I3I4D10M")
     assert runs.insertions == 5 and runs.deletions == 4
     assert runs.gap_runs == 3, "one per I/D element, not per run"
+
+
+@pytest.mark.parametrize(
+    ("task", "qstart", "qend", "sstart", "send", "expected"),
+    [
+        # blastx: the protein subject never descends; the query frame does.
+        ("blastx", 303, 4, 1, 100, "MINUS"),
+        ("blastx", 1, 300, 1, 100, "PLUS"),
+        ("blastx-fast", 303, 4, 1, 100, "MINUS"),
+        # blastn / tblastn / tblastx: the nucleotide subject descends.
+        ("blastn", 1, 480, 979, 500, "MINUS"),
+        ("blastn", 1, 480, 100, 579, "PLUS"),
+        ("tblastn", 1, 480, 979, 500, "MINUS"),
+        ("tblastx", 1, 480, 979, 500, "MINUS"),
+        # blastp: protein against protein, no strand.
+        ("blastp", 1, 300, 1, 100, "PLUS"),
+    ],
+)
+def test_blast_strand(task, qstart, qend, sstart, send, expected):
+    assert blast_strand(task, qstart=qstart, qend=qend, sstart=sstart, send=send).name == expected

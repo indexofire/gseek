@@ -86,3 +86,54 @@ def test_diamond_empty_result(diamond_env: Path) -> None:
         query=none, target=FIXTURES / "refs.faa", backend="diamond", work_dir=diamond_env
     )
     assert result.records == ()
+
+
+def test_diamond_blastx_reverse_frame_reports_minus_strand(diamond_env: Path) -> None:
+    """A reverse-complement nucleotide query hits a protein reference through a
+    reverse frame: the protein subject never descends, so the strand must come
+    from the query coordinates (qstart > qend)."""
+    import random
+
+    codons = {
+        "A": "GCT",
+        "C": "TGT",
+        "D": "GAT",
+        "E": "GAA",
+        "F": "TTT",
+        "G": "GGT",
+        "H": "CAT",
+        "I": "ATT",
+        "K": "AAA",
+        "L": "CTG",
+        "M": "ATG",
+        "N": "AAT",
+        "P": "CCT",
+        "Q": "CAA",
+        "R": "CGT",
+        "S": "TCT",
+        "T": "ACT",
+        "V": "GTT",
+        "W": "TGG",
+        "Y": "TAT",
+    }
+    rng = random.Random(20261204)
+    alphabet = "ACDEFGHIKLMNPQRSTVWY"
+    protein = "M" + "".join(rng.choice(alphabet) for _ in range(119))
+    coding = "".join(codons[aa] for aa in protein)
+    complement = str.maketrans("ACGT", "TGCA")
+    (diamond_env / "protein.faa").write_text(f">prot\n{protein}\n", encoding="utf-8")
+    (diamond_env / "reverse.fna").write_text(
+        f">qrev\n{coding.translate(complement)[::-1]}\n", encoding="utf-8"
+    )
+    result = align(
+        query=diamond_env / "reverse.fna",
+        target=diamond_env / "protein.faa",
+        backend="diamond",
+        params={"task": "blastx"},
+        work_dir=diamond_env,
+    )
+    (record,) = result.records
+    assert record.strand.value == "-"
+    assert (record.query_start, record.query_end) == (0, len(coding))
+    assert (record.target_start, record.target_end) == (0, len(protein))
+    assert record.identity == pytest.approx(100.0)
