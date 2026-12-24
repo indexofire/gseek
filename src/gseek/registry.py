@@ -34,6 +34,7 @@ BUILTIN_MODULES: tuple[str, ...] = (
     "gseek.adapters.bowtie2",
     "gseek.adapters.bwamem2",
     "gseek.adapters.strobealign",
+    "gseek.adapters.minibwa",
 )
 
 _REGISTRY: dict[str, type[BaseAdapter]] = {}

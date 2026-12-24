@@ -19,6 +19,7 @@ Tool versions:
 | sourmash | 4.9.4 |
 | skani | 0.3.2 |
 | strobealign | 0.20.0 |
+| minibwa | 0.7-r429 |
 
 Synthetic input (seed `20261028`, 600 bp targets unless noted):
 
@@ -69,6 +70,10 @@ sourmash gather query.sig refs.sig --threshold-bp 0 -o sourmash/gather.csv
 
 # strobealign (uses the bowtie2 ref.fa/reads.fq synthetic inputs)
 strobealign -t 1 -U ref.fa reads.fq > strobealign/align.sam
+
+# minibwa (same synthetic inputs)
+minibwa index -t 1 ref.fa ref
+minibwa map -x sr -t 1 -u ref reads.fq > minibwa/align.sam
 
 # skani (5000 bp fixture)
 skani sketch -o skani_db skani_target.fa

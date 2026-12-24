@@ -17,6 +17,12 @@ All notable changes to this project are documented here. The format follows
   default 5) and `eqx`; reuses the shared SAM parser with
   `identity_method="sam_nm"` and `NM`/`AS` provenance. Added unit,
   parity-fixture and real-tool integration tests; docs/backend tables updated.
+- **`minibwa` backend** (`minibwa >= 0.7`): SAM alignment against a reusable
+  FM-index (`.mbw` + `.l2b`) with paired-end support, `adap`/`sr`/`lr` presets,
+  `eqx`, bounded secondary output and content-addressed index caching. Supports
+  index `seed`/`sample_rate` parameters; reuses the shared SAM parser with
+  `identity_method="sam_nm"`, `NM`/`AS`/`ms`/`XA` tags. Added unit,
+  parity-fixture and real-tool integration tests; docs/backend tables updated.
 
 ## [0.10.8] - 2026-12-04
 

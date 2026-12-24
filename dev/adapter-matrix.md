@@ -60,7 +60,7 @@ KMA 的 `Template_Coverage` 直接填入 `target_coverage`（除以 100），不
 | 后端 | 默认策略 | 原因 |
 | --- | --- | --- |
 | blast / minimap2 | `allow`（保留全部副本） | 真实数据库（如 VFDB）存在重复 subject ID 且工具本身接受；`error` 会破坏已发布场景 |
-| kma / bwa / mummer | `error`（抛 `DuplicateIdError`） | kma index 对重复 ID 静默覆盖（最后写赢，数据丢失）；SAM/nucmer 记录无法区分同名 |
+| kma / bwa / mummer / bowtie2 / strobealign / minibwa | `error`（抛 `DuplicateIdError`） | kma index 对重复 ID 静默覆盖（最后写赢，数据丢失）；SAM/nucmer 记录无法区分同名 |
 
 这是**有意的差异**，不是缺陷：切后端等于切换数据政策。含重复 ID 的多文件 target 在 blast/minimap2 下可运行，在 kma/bwa/mummer 下会显式失败并提示。
 
@@ -96,6 +96,7 @@ reference 文件的 basename 唯一性：撞名（如 `dir1/alleles.fa` 与 `dir
 | `bwa` | `bwa mem` | FASTA / FASTQ | SAM | target | 是 | 是 | 是 | 有 | 需要 SAM 解析器 |
 | `bowtie2` | `bowtie2 -x` + `bowtie2-build` | FASTA / FASTQ | SAM | target（`.bt2` ×6） | 否 | 是（原生双端 `-1/-2`） | 是 | 有 | 复用 bwa 的共享 SAM 解析器；`AS:i:0` 是满分（非正分制）；`-k` 才输出二次比对 |
 | `strobealign` | `strobealign` | FASTA / FASTQ | SAM | target（可选；`read_length` 指定时） | 是 | 是 | 是 | 有 | 短读段 strobemer 比对；复用共享 SAM parser；无 `read_length` 时即时索引，有则缓存 `.sti` |
+| `minibwa` | `minibwa index` / `map` | FASTA / FASTQ | SAM | target（`.mbw` + `.l2b`） | 是 | 是 | 是 | 有 | BWA-MEM 继任者；复用共享 SAM parser；需预建 FM-index；`preset` / `eqx` / secondary 参数 |
 | `fastani` | `fastANI --ql x --rl` | FASTA / FASTQ | 5 列 TSV | 无（alignment-free） | 否 | 否 | 是 | 无 | 只报 ≥80% ANI 的配对；`-o` 必需；ID 取 basename |
 | `diamond` | `diamond blastp` / `blastx` | FASTA（蛋白或 DNA） | outfmt 6 | target（蛋白库） | 否 | 是（蛋白+DNA） | 是 | 有 | BLAST 兼容列 + `gaps`；`-f 6` 列名须为独立令牌 |
 | `minhash` | `mash` / `sourmash` | FASTA / FASTQ | 距离表 / CSV | sketch | 否 | 是 | 是 | 无 | 两组距离语义 |
@@ -558,6 +559,32 @@ strobealign [--use-index] -t <threads> -U [options] <target-or-index.fasta> <rea
     `@SQ` 长度一致；0-based half-open、strand 独立字段。
 - 常见坑：strobealign 的 `-x` 是 mapping-only PAF，不含 base-level alignment；gseek
   适配器固定输出/解析 SAM。read length 估不准时显式传 `read_length`。
+
+### 6.7 Minibwa（FM-index 短读段/准确长读段后端）
+
+- 工具：`minibwa >= 0.7`；`minibwa version` 解析 `(\d+\.\d+(?:-r\d+)?)`。
+- 索引命令：
+
+```bash
+minibwa index -t <threads> -s <seed> -u <sample_rate> <merged-target.fasta> <index-prefix>
+```
+
+  - 产物：`targets.mbw` + `targets.l2b`，`index_params` 记录 `seed`（`-s`，默认 11）
+    与 `sample_rate`（`-u`，默认 4）；索引 key 含 target hash、参数与工具版本。
+- 比对命令：
+
+```bash
+minibwa map -t <threads> -u -x <adap|sr|lr> [--outn=<N>] [--eqx] <index-prefix> <reads.fq> [reads2.fq]
+```
+
+  - `-u` 跳过 unmapped reads；SAM 输出流式解析；默认 `-x adap`，短读段可用 `preset="sr"`。
+  - 可选参数：`preset`（`adap`/`sr`/`lr`）、`secondary="all"` + `max_secondary`（默认上限 5，
+    映射到 `--outn=N`）、`eqx=True`（`--eqx`）。
+  - `minibwa` 必须使用预建索引（`index="none"` 会报错）；复用共享
+    `parse_sam_alignments`，`identity_method=sam_nm`，保留 `NM`/`AS`/`ms`/`XA` tags。
+- 常见坑：minibwa 默认构建包含 GPL 的 `bwtgen.c`；需要非 GPL 二进制请用
+  `make gpl=0` 构建。它面向短读段/准确长读段，不是 contig 比对器；ALT contig 参考
+  请使用无 ALT 的版本。
 
 ## 7. MinHash：mash 与 sourmash
 

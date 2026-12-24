@@ -238,6 +238,16 @@ on-the-fly SAM 运行；当调用方声明 `read_length`（gmlst/gspec/gside 的
 样本可传）时使用 gseek content-addressed cache 保存 `targets.fasta` + `.sti`，
 后续样本以 `--use-index` 复用。短读段之外（长读段/contig）不作为默认替代。
 
+### 4.4 短读段比对补充：minibwa
+
+lh3/minibwa（BWA-MEM 继任者，FM-index + minimap2 chaining/ksw2）要求预建
+`prefix.mbw` + `prefix.l2b` 索引；同一 E. coli 基准中 16t SAM 映射约 1.44 s /
+678 MiB RSS（minimap2 2.31 约 1.87 s / 675 MiB，strobealign 约 1.09 s /
+259 MiB），比 minimap2 快约 1.3x、内存大致相同；索引构建约 0.23 s / 73 MiB /
+10.4 MB 磁盘。因此 gseek 把它作为 **TARGET 索引缓存后端**（适合多示例复用同一
+marker/allele 库），而不是 on-the-fly。默认编译包含 GPL 的 `bwtgen.c`，可
+`make gpl=0` 构建非 GPL 版本。
+
 ## 5. 结论：gseek 应该拥有什么
 
 ### 应该上收到 gseek
