@@ -18,6 +18,8 @@ M0 foundation and M1–M4 adapters are implemented.
 | `kma` | FASTA / FASTQ / paired | target | alignment |
 | `mummer` | FASTA | none | alignment (MUMmer 4) |
 | `bwa` | FASTA / FASTQ / paired | target | alignment |
+| `bowtie2` | FASTA / FASTQ / paired | target | alignment |
+| `strobealign` | FASTA / FASTQ / paired | target (optional) | alignment (SAM) |
 | `mash` | FASTA / FASTQ | sketch | distance / screen |
 | `sourmash` | FASTA / FASTQ | sketch | search / gather |
 | `skani` | FASTA | sketch | ANI distance |
@@ -138,6 +140,8 @@ Backend notes:
 | `kma` | requires a target index; no coordinates; depth only for FASTQ |
 | `mummer` | FASTA only; MUMmer 4.x; no persistent index |
 | `bwa` | requires a target index; SAM/CIGAR; secondary skipped by default |
+| `bowtie2` | requires a target index; SAM; paired `-1/-2`; presets |
+| `strobealign` | short reads; SAM; on-the-fly unless `read_length` is given (then cached `.sti`); `profile="noisy"` or `read_length`; `mcs`, `max_secondary`; secondary skipped by default |
 | `mash` | default `dist`; `params={"mode":"screen"}` for read screening |
 | `sourmash` | one query file per call; `containment` toggles semantics |
 | `skani` | FASTA only; sketch database; returns ANI + aligned fraction |

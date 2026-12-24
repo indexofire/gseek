@@ -18,6 +18,8 @@ M0 基座与 M1–M4 适配器已实现。
 | `kma` | FASTA / FASTQ / paired | target | 比对 |
 | `mummer` | FASTA | 无 | 比对（MUMmer 4） |
 | `bwa` | FASTA / FASTQ / paired | target | 比对 |
+| `bowtie2` | FASTA / FASTQ / paired | target | 比对 |
+| `strobealign` | FASTA / FASTQ / paired | target（可选） | 比对（SAM） |
 | `mash` | FASTA / FASTQ | sketch | 距离 / screen |
 | `sourmash` | FASTA / FASTQ | sketch | search / gather |
 | `skani` | FASTA | sketch | ANI 距离 |
@@ -134,6 +136,8 @@ gseek.align(
 | `kma` | 需要 target 索引；无坐标；仅 FASTQ 有 depth |
 | `mummer` | 仅 FASTA；MUMmer 4.x；无持久索引 |
 | `bwa` | 需要 target 索引；SAM/CIGAR；默认跳过 secondary |
+| `bowtie2` | 需要 target 索引；SAM；双端 `-1/-2`；支持 presets |
+| `strobealign` | 短读段；SAM；默认即时索引，传入 `read_length` 时缓存 `.sti`；`profile="noisy"` 或 `read_length`；支持 `mcs`、`max_secondary`；默认跳过 secondary |
 | `mash` | 默认 `dist`；read screening 用 `params={"mode":"screen"}` |
 | `sourmash` | 每次调用一个 query 文件；`containment` 切换语义 |
 | `skani` | 仅 FASTA；sketch 数据库；返回 ANI + aligned fraction |

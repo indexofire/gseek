@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **`strobealign` backend** (`strobealign >= 0.20.0`): short-read SAM alignment
+  with streaming output and paired-end support. On-the-fly indexing by default;
+  when `params={"read_length": N}` is supplied, a read-length-specific `.sti`
+  index is built and cached content-addressably (`--use-index`) for repeated
+  sample mappings (gmlst/gspec/gside). Supports `read_length`,
+  `profile="noisy"`, `mcs`, `secondary="all"` (bounded by `max_secondary`,
+  default 5) and `eqx`; reuses the shared SAM parser with
+  `identity_method="sam_nm"` and `NM`/`AS` provenance. Added unit,
+  parity-fixture and real-tool integration tests; docs/backend tables updated.
+
 ## [0.10.8] - 2026-12-04
 
 ### Fixed

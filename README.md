@@ -8,8 +8,9 @@
 
 `gseek` is a zero-runtime-dependency Python library that puts a stable,
 reproducible interface around DNA alignment and distance tools. It normalizes
-requests and results for BLAST+, minimap2, MUMmer4, KMA, BWA, mash, sourmash,
-and skani, with content-addressed indexes and replayable run manifests.
+requests and results for BLAST+, minimap2, MUMmer4, KMA, BWA, bowtie2,
+strobealign, mash, sourmash, and skani, with content-addressed indexes and
+replayable run manifests.
 
 It is the shared alignment layer for [gside](https://github.com/indexofire/gside),
 [gspec](https://github.com/indexofire/gspec), and
@@ -26,7 +27,7 @@ consumer (gside / gspec / gmlst)
  runner: probe → index → plan → execute → parse → manifest
               │
               ▼
- adapters: blast · minimap2 · mummer · kma · bwa · mash · sourmash · skani
+ adapters: blast · minimap2 · mummer · kma · bwa · bowtie2 · strobealign · mash · sourmash · skani
 ```
 
 ## Why gseek
@@ -55,6 +56,8 @@ and lets the consumer apply thresholds and business rules.
 | `kma` | FASTA / FASTQ / paired | alignment | target |
 | `mummer` | FASTA | alignment (MUMmer 4) | none |
 | `bwa` | FASTA / FASTQ / paired | alignment | target |
+| `bowtie2` | FASTA / FASTQ / paired | alignment | target |
+| `strobealign` | FASTA / FASTQ / paired | alignment (SAM) | target (optional; needs `read_length`) |
 | `mash` | FASTA / FASTQ | distance / screen | sketch |
 | `sourmash` | FASTA / FASTQ | distance / search / gather | sketch |
 | `skani` | FASTA | ANI distance | sketch |
@@ -79,9 +82,9 @@ pixi install
 External tools:
 
 ```bash
-pixi add blast minimap2 mummer4 kma bwa mash sourmash skani
+pixi add blast minimap2 mummer4 kma bwa bowtie2 strobealign mash sourmash skani
 # or
-conda install -c bioconda blast minimap2 mummer4 kma bwa mash sourmash skani
+conda install -c bioconda blast minimap2 mummer4 kma bwa bowtie2 strobealign mash sourmash skani
 ```
 
 The package itself has no third-party runtime dependencies.

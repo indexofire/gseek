@@ -27,6 +27,7 @@ from gseek.adapters.minimap2 import Minimap2Adapter
 from gseek.adapters.mummer import MummerAdapter
 from gseek.adapters.skani import SkaniAdapter
 from gseek.adapters.sourmash import SourmashAdapter
+from gseek.adapters.strobealign import StrobealignAdapter
 from gseek.index import IndexPolicy
 from gseek.types import InputKind, JsonValue, Strand
 
@@ -183,6 +184,32 @@ def test_bwa_fixture_coordinates_and_identity(tmp_path: Path) -> None:
     assert forward.mapq == 60
     assert forward.tags["NM"] == "0"
     assert reverse.strand is Strand.MINUS
+
+
+def test_strobealign_fixture_coordinates_and_identity(tmp_path: Path) -> None:
+    lines = (_FIXTURES / "strobealign" / "align.sam").read_text(encoding="utf-8").splitlines()
+    request = AlignRequest(
+        query=(Path("reads.fq"),),
+        target=(Path("ref.fa"),),
+        query_kind=InputKind.FASTQ,
+    )
+    ctx = _align_context(request, AlignPlan(commands=(), stream=True), tmp_path)
+    records = list(StrobealignAdapter().parse_align(ctx, iter(lines)))
+
+    assert len(records) == 4
+    fwd, rev, mm, clip = records
+    assert (fwd.query_id, fwd.target_id) == ("r_fwd", "ctg1")
+    assert fwd.strand is Strand.PLUS
+    assert (fwd.target_start, fwd.target_end) == (100, 200)
+    assert fwd.identity == pytest.approx(100.0)
+    assert fwd.mapq == 60
+    assert fwd.tags["identity_method"] == "sam_nm"
+    assert rev.strand is Strand.MINUS
+    assert (rev.target_start, rev.target_end) == (600, 700)
+    assert mm.identity == pytest.approx(99.0)
+    assert mm.tags["NM"] == "1"
+    assert (clip.query_start, clip.query_end) == (10, 100)
+    assert (clip.target_start, clip.target_end) == (1500, 1590)
 
 
 def test_mash_dist_and_screen_fixtures(tmp_path: Path) -> None:

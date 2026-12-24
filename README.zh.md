@@ -6,7 +6,7 @@
 
 [English](README.md) | **简体中文**
 
-`gseek` 是一个**零运行时依赖**的 Python 库，为 DNA 比对与距离工具提供稳定、可复现的统一接口。它规范化 BLAST+、minimap2、MUMmer4、KMA、BWA、mash、sourmash 与 skani 的请求和结果，并提供内容寻址索引与可回放 manifest。
+`gseek` 是一个**零运行时依赖**的 Python 库，为 DNA 比对与距离工具提供稳定、可复现的统一接口。它规范化 BLAST+、minimap2、MUMmer4、KMA、BWA、bowtie2、strobealign、mash、sourmash 与 skani 的请求和结果，并提供内容寻址索引与可回放 manifest。
 
 它是 [gside](https://github.com/indexofire/gside)、[gspec](https://github.com/indexofire/gspec)、[gmlst](https://github.com/indexofire/gmlst) 共用的比对层。适配器只负责规划命令与无损规范化；生物学解释留在消费者。
 
@@ -20,7 +20,7 @@ consumer (gside / gspec / gmlst)
  runner: probe → index → plan → execute → parse → manifest
               │
               ▼
- adapters: blast · minimap2 · mummer · kma · bwa · mash · sourmash · skani
+ adapters: blast · minimap2 · mummer · kma · bwa · bowtie2 · strobealign · mash · sourmash · skani
 ```
 
 ## 为什么需要 gseek
@@ -48,6 +48,8 @@ consumer (gside / gspec / gmlst)
 | `kma` | FASTA / FASTQ / paired | alignment | target |
 | `mummer` | FASTA | alignment（MUMmer 4） | 无 |
 | `bwa` | FASTA / FASTQ / paired | alignment | target |
+| `bowtie2` | FASTA / FASTQ / paired | alignment | target |
+| `strobealign` | FASTA / FASTQ / paired | alignment（SAM） | target（可选；需 `read_length`） |
 | `mash` | FASTA / FASTQ | distance / screen | sketch |
 | `sourmash` | FASTA / FASTQ | distance / search / gather | sketch |
 | `skani` | FASTA | ANI distance | sketch |
@@ -70,9 +72,9 @@ pixi install
 外部工具：
 
 ```bash
-pixi add blast minimap2 mummer4 kma bwa mash sourmash skani
+pixi add blast minimap2 mummer4 kma bwa bowtie2 strobealign mash sourmash skani
 # 或
-conda install -c bioconda blast minimap2 mummer4 kma bwa mash sourmash skani
+conda install -c bioconda blast minimap2 mummer4 kma bwa bowtie2 strobealign mash sourmash skani
 ```
 
 Python 包本身没有第三方运行时依赖。

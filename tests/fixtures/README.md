@@ -18,6 +18,7 @@ Tool versions:
 | mash | 2.3 |
 | sourmash | 4.9.4 |
 | skani | 0.3.2 |
+| strobealign | 0.20.0 |
 
 Synthetic input (seed `20261028`, 600 bp targets unless noted):
 
@@ -65,6 +66,9 @@ sourmash sketch dna -p k=21,scaled=10 -o refs.sig target1.fa target2.fa
 sourmash sketch dna -p k=21,scaled=10 -o query.sig query.fa
 sourmash search query.sig refs.sig --threshold 0.0 -o sourmash/search.csv
 sourmash gather query.sig refs.sig --threshold-bp 0 -o sourmash/gather.csv
+
+# strobealign (uses the bowtie2 ref.fa/reads.fq synthetic inputs)
+strobealign -t 1 -U ref.fa reads.fq > strobealign/align.sam
 
 # skani (5000 bp fixture)
 skani sketch -o skani_db skani_target.fa

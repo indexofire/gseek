@@ -95,6 +95,7 @@ reference 文件的 basename 唯一性：撞名（如 `dir1/alleles.fa` 与 `dir
 | `kma` | `kma` | FASTA / FASTQ | `.res` | target | 是 | 否（文件） | 是 | 无 | 模板级结果 |
 | `bwa` | `bwa mem` | FASTA / FASTQ | SAM | target | 是 | 是 | 是 | 有 | 需要 SAM 解析器 |
 | `bowtie2` | `bowtie2 -x` + `bowtie2-build` | FASTA / FASTQ | SAM | target（`.bt2` ×6） | 否 | 是（原生双端 `-1/-2`） | 是 | 有 | 复用 bwa 的共享 SAM 解析器；`AS:i:0` 是满分（非正分制）；`-k` 才输出二次比对 |
+| `strobealign` | `strobealign` | FASTA / FASTQ | SAM | target（可选；`read_length` 指定时） | 是 | 是 | 是 | 有 | 短读段 strobemer 比对；复用共享 SAM parser；无 `read_length` 时即时索引，有则缓存 `.sti` |
 | `fastani` | `fastANI --ql x --rl` | FASTA / FASTQ | 5 列 TSV | 无（alignment-free） | 否 | 否 | 是 | 无 | 只报 ≥80% ANI 的配对；`-o` 必需；ID 取 basename |
 | `diamond` | `diamond blastp` / `blastx` | FASTA（蛋白或 DNA） | outfmt 6 | target（蛋白库） | 否 | 是（蛋白+DNA） | 是 | 有 | BLAST 兼容列 + `gaps`；`-f 6` 列名须为独立令牌 |
 | `minhash` | `mash` / `sourmash` | FASTA / FASTQ | 距离表 / CSV | sketch | 否 | 是 | 是 | 无 | 两组距离语义 |
@@ -533,6 +534,30 @@ FLAG：
 - CIGAR 可能包含 `S/H`，计算 reference 跨度时不能计入。
 - 配对 reads 的插入片段/配对坐标需要单独建模；第一版只保留 tags，不做配对一致性判定。
 - `samtools` 只用于可选排序/压缩；第一版直接解析 SAM 文本，不强制依赖。
+
+### 6.6 Strobealign（独立短读段后端）
+
+- 工具：`strobealign >= 0.20.0`；`strobealign --version` 解析 `strobealign (\d+)\.(\d+)\.(\d+)`。
+- 可选持久索引：`.sti` 依赖 read length；未传 `read_length` 时每次合并 target 并即时
+  建索引（`index_scope=target` 但 `plan_index` 返回 `None`）。传 `read_length=N` 时
+  计划 `strobealign --create-index -r N`，产物为 `targets.fasta` + `targets.fasta.rN.sti`；
+  内容寻址 key 包含 read_length、target hash、工具版本。后续样本传同一 `read_length`
+  可复用缓存并加 `--use-index`（适合 gmlst/gspec/gside 反复映射同一位点/基因库）。
+- 比对命令：
+
+```bash
+strobealign [--use-index] -t <threads> -U [options] <target-or-index.fasta> <reads.fq> [reads2.fq]
+```
+
+  - `-U` 跳过 unmapped reads；SAM 输出流式解析；默认 primary-only（`-N 0`）。
+  - 可选参数：`read_length`（`-r`）、`profile="noisy"`（`-P noisy`）、`mcs`
+    （`--mcs always|rescue|off|first-strobe`）、`secondary="all"`（`-N`，
+    默认 `max_secondary=5`，避免无界二次比对输出）、`eqx=True`（`--eqx`）。
+    `read_length` 与 `profile` 互斥；索引模式不能与 `profile` 同用。
+  - 复用 `parse_sam_alignments`：`identity_method=sam_nm`、`NM/AS` tags、CIGAR 与
+    `@SQ` 长度一致；0-based half-open、strand 独立字段。
+- 常见坑：strobealign 的 `-x` 是 mapping-only PAF，不含 base-level alignment；gseek
+  适配器固定输出/解析 SAM。read length 估不准时显式传 `read_length`。
 
 ## 7. MinHash：mash 与 sourmash
 

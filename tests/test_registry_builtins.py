@@ -33,6 +33,7 @@ def test_builtin_backends_are_registered() -> None:
         "fastani",
         "bowtie2",
         "bwa-mem2",
+        "strobealign",
     }
 
     assert gseek.get_backend("blastn").spec.name == "blast"
@@ -53,12 +54,13 @@ def test_capability_routing() -> None:
         "diamond",
         "bowtie2",
         "bwa-mem2",
+        "strobealign",
     }
 
     fastq_alignment = {
         spec.name for spec in gseek.find(input=InputKind.FASTQ, output=OutputKind.ALIGNMENT)
     }
-    assert fastq_alignment == {"kma", "minimap2", "bwa", "bowtie2", "bwa-mem2"}
+    assert fastq_alignment == {"kma", "minimap2", "bwa", "bowtie2", "bwa-mem2", "strobealign"}
 
     paired = {
         spec.name
@@ -68,7 +70,7 @@ def test_capability_routing() -> None:
             paired=True,
         )
     }
-    assert paired == {"kma", "minimap2", "bwa", "bowtie2", "bwa-mem2"}
+    assert paired == {"kma", "minimap2", "bwa", "bowtie2", "bwa-mem2", "strobealign"}
 
     protein_alignment = {
         spec.name
@@ -109,6 +111,7 @@ def test_cli_lists_builtin_backends(capsys) -> None:
         "fastani",
         "bowtie2",
         "bwa-mem2",
+        "strobealign",
     }
     assert all(item["family"] for item in payload)
 

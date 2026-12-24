@@ -228,6 +228,16 @@
 | sample-level parallel + ordered flush | `gmlst/commands/typing_runner.py` | 作为 `gseek.run_many()` 的参考 |
 | `gmlst` backend comparison docs | `gmlst/docs/en/backends.md` | 作为 `gseek` 适配器能力矩阵的输入 |
 
+### 4.3 短读段比对补充：strobealign
+
+2026-12 的 E. coli K-12（4.64 Mbp）+ 50 万对 150 bp reads 基准中，strobealign 0.20.0
+（SAM、16t）约 1.09 s / 259 MiB RSS，快于 minibwa（1.44 s / 678 MiB）、
+minimap2 2.31（1.87 s / 675 MiB）与 BWA 0.7.17（5.23 s / 960 MiB）；精度与三者
+接近。strobealign 的索引按 read length 构建且即时索引开销低，因此 gseek 默认按
+on-the-fly SAM 运行；当调用方声明 `read_length`（gmlst/gspec/gside 的固定读长
+样本可传）时使用 gseek content-addressed cache 保存 `targets.fasta` + `.sti`，
+后续样本以 `--use-index` 复用。短读段之外（长读段/contig）不作为默认替代。
+
 ## 5. 结论：gseek 应该拥有什么
 
 ### 应该上收到 gseek
