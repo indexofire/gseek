@@ -301,16 +301,20 @@ def test_align_short_options(tmp_path: Path) -> None:
     assert args.check is True
 
 
-def test_version_subcommand_removed() -> None:
+def test_version_subcommand_removed(capsys: pytest.CaptureFixture[str]) -> None:
     # `gseek version` subcommand removed; only --version / -V remain
-    from gseek.cli import main
+    with pytest.raises(SystemExit) as exc_info:
+        main(["version"])
+    assert exc_info.value.code == 2
+    err = capsys.readouterr().err
+    assert "invalid choice" in err
+    assert "unknown command" not in err
 
-    # Returns non-zero (either SystemExit from argparse or UsageError path)
-    try:
-        code = main(["version"])
-        assert code != 0, "gseek version should fail (subcommand removed)"
-    except SystemExit as exc:
-        assert exc.code != 0
+    with pytest.raises(SystemExit) as help_exit:
+        main(["--help"])
+    assert help_exit.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "print the gseek version" not in help_text
 
 
 def test_backends_table_has_borders(capsys: pytest.CaptureFixture[str]) -> None:

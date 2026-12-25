@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **CLI `version` subcommand fully removed**: the parser still advertised
+  and accepted `version` even though dispatch rejected it; `--version` / `-V`
+  is now the only supported way to print the version, and `gseek version`
+  fails as an invalid choice.
+
 ### Added
 
 - **`strobealign` backend** (`strobealign >= 0.20.0`): short-read SAM alignment

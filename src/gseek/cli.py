@@ -47,8 +47,6 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="command", required=True, parser_class=_HelpOnErrorHandler
     )
 
-    subparsers.add_parser("version", help="print the gseek version")
-
     backends_parser = subparsers.add_parser("backends", help="list registered backends")
     backends_parser.add_argument("--json", action="store_true", help="machine-readable output")
 
