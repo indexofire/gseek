@@ -176,3 +176,24 @@ def test_merge_fasta_prefix_survives_same_stem_sources(tmp_path: Path) -> None:
     )
     ids = [record.sequence_id for record in iter_fasta(merged)]
     assert len(ids) == 2 and len(set(ids)) == 2, ids
+
+
+def test_atomic_write_does_not_mutate_process_umask(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from gseek.io import atomic_write_text
+
+    real_umask = os.umask
+    calls: list[int] = []
+
+    def spy(mask: int) -> int:
+        calls.append(mask)
+        return real_umask(mask)
+
+    monkeypatch.setattr(os, "umask", spy)
+    destination = tmp_path / "out.txt"
+    atomic_write_text(destination, "hello\n")
+    assert calls == []
+    assert destination.read_text(encoding="utf-8") == "hello\n"

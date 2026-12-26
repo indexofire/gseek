@@ -22,6 +22,10 @@ gseek --error-format {json,text} <command> ...
 
 `--error-format` must appear before the subcommand.
 
+Argument-parsing errors (an unknown subcommand or a missing required option)
+print the help text plus a `gseek: error:` line to stderr and exit `2`; the
+one-line `gseek.error/1` JSON envelope applies to errors raised after parsing.
+
 ## Commands
 
 | Command | Purpose |

@@ -5,12 +5,14 @@ from __future__ import annotations
 import platform
 import shutil
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, cast, overload
 
 from gseek.adapter import (
     AlignmentAdapter,
+    AlignPlan,
     AlignRequest,
     DistanceAdapter,
     DistanceRequest,
@@ -32,6 +34,7 @@ from gseek.execution import (
     CommandPlan,
     Executor,
     ProcessResult,
+    RunWorkspace,
     StreamedProcess,
     ToolProbe,
     ToolResolver,
@@ -90,6 +93,120 @@ def _validate_tools_hook(
         return None
     bindings = validate(request, probe, resolver)
     return bindings if isinstance(bindings, Mapping) else None
+
+
+def _probe_and_bind(
+    adapter: AlignmentAdapter | DistanceAdapter,
+    *,
+    resolver: ToolResolver,
+    executor: Executor,
+) -> tuple[ToolchainProbe, tuple[ToolProbe, ...], Executor]:
+    probe = adapter.probe(resolver, strict=True, include_optional=False)
+    tools = probe.tools
+    executor = executor.with_tool_paths(
+        {tool.name: tool.path for tool in tools if tool.path is not None}
+    )
+    return probe, tools, executor
+
+
+def _bind_request_tools(
+    adapter: AlignmentAdapter | DistanceAdapter,
+    request: AlignRequest | DistanceRequest,
+    probe: ToolchainProbe,
+    resolver: ToolResolver,
+    executor: Executor,
+) -> Executor:
+    bindings = _validate_tools_hook(adapter, request, probe, resolver)
+    return executor.with_tool_paths(bindings) if bindings else executor
+
+
+@overload
+def _with_resolved_targets(
+    request: AlignRequest, target_files: tuple[Path, ...]
+) -> AlignRequest: ...
+
+
+@overload
+def _with_resolved_targets(
+    request: DistanceRequest, target_files: tuple[Path, ...]
+) -> DistanceRequest: ...
+
+
+def _with_resolved_targets(
+    request: AlignRequest | DistanceRequest, target_files: tuple[Path, ...]
+) -> AlignRequest | DistanceRequest:
+    if isinstance(request, AlignRequest):
+        return replace(request, target=target_files)
+    return replace(request, reference=target_files)
+
+
+def _open_workspace(
+    spec: BackendSpec,
+    request: AlignRequest | DistanceRequest,
+    lease: IndexLease | None,
+) -> RunWorkspace:
+    try:
+        return create_workspace(
+            prefix=f"gseek-{spec.name}-",
+            parent=request.work_dir,
+            keep=request.keep_work,
+        )
+    except BaseException:
+        if lease is not None:
+            lease.close()
+        raise
+
+
+def _execute_plan(
+    plan: AlignPlan,
+    *,
+    executor: Executor,
+    phase: CommandPhase,
+    plan_kind: str,
+    parse_ctx: ParseContext,
+    parse: Callable[[ParseContext, Iterable[str] | None], Iterator[Any]],
+) -> tuple[tuple[CommandRecord, ...], tuple[Any, ...]]:
+    """Execute a planned command sequence and parse its records.
+
+    On failure the exception carries the complete command audit trail so the
+    failed-run manifest records every command exactly once.
+    """
+    if plan.stream:
+        if not plan.commands:
+            raise ConfigError(f"streaming {plan_kind} plan has no commands")
+        leading = _run_commands(plan.commands[:-1], executor, phase=phase)
+        last = plan.commands[-1]
+        streamed: StreamedProcess | None = None
+        try:
+            with executor.stream(last) as process:
+                streamed = process
+                parsed = tuple(parse(parse_ctx, process.iter_lines()))
+                result = process.wait()
+        except GseekError as exc:
+            if not getattr(exc, "command_records", None):
+                exc.command_records = (  # type: ignore[attr-defined]
+                    *leading,
+                    _command_record_from_error(
+                        last,
+                        (
+                            exc
+                            if isinstance(exc, ExecutionError)
+                            else _execution_like(exc, streamed)
+                        ),
+                        phase=phase,
+                    ),
+                )
+            raise
+        return (*leading, _command_record(result, phase=phase)), parsed
+
+    commands = _run_commands(plan.commands, executor, phase=phase)
+    try:
+        parsed = tuple(parse(parse_ctx, None))
+    except GseekError as exc:
+        if not getattr(exc, "command_records", None):
+            exc.command_records = commands  # type: ignore[attr-defined]
+        raise
+    return commands, parsed
 
 
 def _checked_records[RecordT: (AlignmentRecord, DistanceRecord)](
@@ -342,7 +459,6 @@ def _ensure_index(
     request: AlignRequest | DistanceRequest,
     target_refs: tuple[InputRef, ...],
     tools: tuple[ToolProbe, ...],
-    probe: ToolchainProbe,
     executor: Executor,
     store: IndexStore,
     policy: IndexPolicy,
@@ -371,7 +487,6 @@ def _ensure_index(
 
         staging = store.new_staging(spec.name, key)
         try:
-            tuple(tool.to_tool_ref() for tool in probe.tools if tool.path is not None)
             ctx = PlanContext(
                 workspace=staging,
                 index_dir=staging,
@@ -599,11 +714,7 @@ def run_alignment(
     resolver = resolver or _default_resolver()
     executor = executor or Executor()
     store = store or IndexStore()
-    probe = align_adapter.probe(resolver, strict=True, include_optional=False)
-    tools = probe.tools
-    executor = executor.with_tool_paths(
-        {tool.name: tool.path for tool in tools if tool.path is not None}
-    )
+    probe, tools, executor = _probe_and_bind(align_adapter, resolver=resolver, executor=executor)
 
     if query_refs is not None and validate_query_refs:
         validate_ref_paths(query_refs, request.query, role="query")
@@ -617,22 +728,8 @@ def run_alignment(
         target_files = tuple(Path(ref.path) for ref in target_refs)
     # Adapters plan indices from the concrete target files, not the user's
     # original directory arguments.
-    effective_request = AlignRequest(
-        query=request.query,
-        target=target_files,
-        query_kind=request.query_kind,
-        paired=request.paired,
-        params=request.params,
-        threads=request.threads,
-        timeout_s=request.timeout_s,
-        index_policy=request.index_policy,
-        target_filter=request.target_filter,
-        work_dir=request.work_dir,
-        keep_work=request.keep_work,
-    )
-    bindings = _validate_tools_hook(align_adapter, effective_request, probe, resolver)
-    if bindings:
-        executor = executor.with_tool_paths(bindings)
+    effective_request = _with_resolved_targets(request, target_files)
+    executor = _bind_request_tools(align_adapter, effective_request, probe, resolver, executor)
     params = _effective_params(align_adapter, effective_request)
 
     index, index_commands, lease = _ensure_index(
@@ -640,22 +737,12 @@ def run_alignment(
         request=effective_request,
         target_refs=target_refs,
         tools=tools,
-        probe=probe,
         executor=executor,
         store=store,
         policy=request.index_policy,
     )
     align_commands: tuple[CommandRecord, ...] = ()
-    try:
-        workspace = create_workspace(
-            prefix=f"gseek-{spec.name}-",
-            parent=request.work_dir,
-            keep=request.keep_work,
-        )
-    except BaseException:
-        if lease is not None:
-            lease.close()
-        raise
+    workspace = _open_workspace(spec, request, lease)
     try:
         index_dir = store.path_for(spec.name, index.key) if index is not None else None
         ctx = PlanContext(
@@ -675,40 +762,14 @@ def run_alignment(
         )
 
         align_started = time.monotonic()
-        records: tuple[Any, ...]
-        if plan.stream:
-            if not plan.commands:
-                raise ConfigError("streaming alignment plan has no commands")
-            leading = _run_commands(plan.commands[:-1], executor, phase="align")
-            align_commands = leading
-            last = plan.commands[-1]
-            streamed: StreamedProcess | None = None
-            try:
-                with executor.stream(last) as process:
-                    streamed = process
-                    parsed = tuple(align_adapter.parse_align(parse_ctx, process.iter_lines()))
-                    result = process.wait()
-            except GseekError as exc:
-                # Audit whatever ran: ExecutionError carries structured fields;
-                # parse failures fall back to the (closed) process state.
-                if not getattr(exc, "command_records", None):
-                    exc.command_records = (  # type: ignore[attr-defined]
-                        _command_record_from_error(
-                            last,
-                            exc
-                            if isinstance(exc, ExecutionError)
-                            else _execution_like(exc, streamed),
-                            phase="align",
-                        ),
-                    )
-                align_commands = (*leading, *getattr(exc, "command_records", ()))
-                raise
-            align_commands = (*leading, _command_record(result, phase="align"))
-            records = parsed
-        else:
-            align_commands = _run_commands(plan.commands, executor, phase="align")
-            records = tuple(align_adapter.parse_align(parse_ctx))
-
+        align_commands, records = _execute_plan(
+            plan,
+            executor=executor,
+            phase="align",
+            plan_kind="alignment",
+            parse_ctx=parse_ctx,
+            parse=align_adapter.parse_align,
+        )
         normalized = _checked_records(records, AlignmentRecord, spec.name)
         if verify_inputs:
             verify_refs_unchanged(query_refs, role="query")
@@ -838,11 +899,7 @@ def iter_alignment(
     resolver = resolver or _default_resolver()
     executor = executor or Executor()
     store = store or IndexStore()
-    probe = align_adapter.probe(resolver, strict=True, include_optional=False)
-    tools = probe.tools
-    executor = executor.with_tool_paths(
-        {tool.name: tool.path for tool in tools if tool.path is not None}
-    )
+    probe, tools, executor = _probe_and_bind(align_adapter, resolver=resolver, executor=executor)
 
     if query_refs:
         validate_ref_paths(query_refs, request.query, role="query", allow_empty=True)
@@ -862,43 +919,19 @@ def iter_alignment(
             target_refs = ()
     else:
         target_files = tuple(Path(ref.path) for ref in target_refs)
-    effective_request = AlignRequest(
-        query=request.query,
-        target=target_files,
-        query_kind=request.query_kind,
-        paired=request.paired,
-        params=request.params,
-        threads=request.threads,
-        timeout_s=request.timeout_s,
-        index_policy=request.index_policy,
-        target_filter=request.target_filter,
-        work_dir=request.work_dir,
-        keep_work=request.keep_work,
-    )
-    bindings = _validate_tools_hook(align_adapter, effective_request, probe, resolver)
-    if bindings:
-        executor = executor.with_tool_paths(bindings)
+    effective_request = _with_resolved_targets(request, target_files)
+    executor = _bind_request_tools(align_adapter, effective_request, probe, resolver, executor)
 
     index, _index_commands, lease = _ensure_index(
         adapter=align_adapter,
         request=effective_request,
         target_refs=target_refs,
         tools=tools,
-        probe=probe,
         executor=executor,
         store=store,
         policy=request.index_policy,
     )
-    try:
-        workspace = create_workspace(
-            prefix=f"gseek-{spec.name}-",
-            parent=request.work_dir,
-            keep=request.keep_work,
-        )
-    except BaseException:
-        if lease is not None:
-            lease.close()
-        raise
+    workspace = _open_workspace(spec, request, lease)
     try:
         index_dir = store.path_for(spec.name, index.key) if index is not None else None
         ctx = PlanContext(
@@ -991,11 +1024,7 @@ def run_distance(
     resolver = resolver or _default_resolver()
     executor = executor or Executor()
     store = store or IndexStore()
-    probe = distance_adapter.probe(resolver, strict=True, include_optional=False)
-    tools = probe.tools
-    executor = executor.with_tool_paths(
-        {tool.name: tool.path for tool in tools if tool.path is not None}
-    )
+    probe, tools, executor = _probe_and_bind(distance_adapter, resolver=resolver, executor=executor)
 
     if query_refs is not None:
         validate_ref_paths(query_refs, request.query, role="query")
@@ -1007,23 +1036,8 @@ def run_distance(
         target_files, target_refs = _prepare_targets(request, compute_records=record_manifest)
     else:
         target_files = tuple(Path(ref.path) for ref in target_refs)
-    effective_request = DistanceRequest(
-        query=request.query,
-        reference=target_files,
-        query_kind=request.query_kind,
-        params=request.params,
-        threads=request.threads,
-        timeout_s=request.timeout_s,
-        index_policy=request.index_policy,
-        external_reference=request.external_reference,
-        external_sha256=request.external_sha256,
-        external_size=request.external_size,
-        work_dir=request.work_dir,
-        keep_work=request.keep_work,
-    )
-    bindings = _validate_tools_hook(distance_adapter, effective_request, probe, resolver)
-    if bindings:
-        executor = executor.with_tool_paths(bindings)
+    effective_request = _with_resolved_targets(request, target_files)
+    executor = _bind_request_tools(distance_adapter, effective_request, probe, resolver, executor)
     params = _effective_params(distance_adapter, effective_request)
 
     index, index_commands, lease = _ensure_index(
@@ -1031,22 +1045,12 @@ def run_distance(
         request=effective_request,
         target_refs=target_refs,
         tools=tools,
-        probe=probe,
         executor=executor,
         store=store,
         policy=request.index_policy,
     )
     distance_commands: tuple[CommandRecord, ...] = ()
-    try:
-        workspace = create_workspace(
-            prefix=f"gseek-{spec.name}-",
-            parent=request.work_dir,
-            keep=request.keep_work,
-        )
-    except BaseException:
-        if lease is not None:
-            lease.close()
-        raise
+    workspace = _open_workspace(spec, request, lease)
     try:
         index_dir = store.path_for(spec.name, index.key) if index is not None else None
         ctx = PlanContext(
@@ -1066,40 +1070,14 @@ def run_distance(
         )
 
         align_started = time.monotonic()
-        records: tuple[Any, ...]
-        if plan.stream:
-            if not plan.commands:
-                raise ConfigError("streaming distance plan has no commands")
-            leading = _run_commands(plan.commands[:-1], executor, phase="distance")
-            distance_commands = leading
-            last = plan.commands[-1]
-            streamed: StreamedProcess | None = None
-            try:
-                with executor.stream(last) as process:
-                    streamed = process
-                    parsed = tuple(distance_adapter.parse_distance(parse_ctx, process.iter_lines()))
-                    result = process.wait()
-            except GseekError as exc:
-                if not getattr(exc, "command_records", None):
-                    exc.command_records = (  # type: ignore[attr-defined]
-                        _command_record_from_error(
-                            last,
-                            (
-                                exc
-                                if isinstance(exc, ExecutionError)
-                                else _execution_like(exc, streamed)
-                            ),
-                            phase="distance",
-                        ),
-                    )
-                distance_commands = (*leading, *getattr(exc, "command_records", ()))
-                raise
-            distance_commands = (*leading, _command_record(result, phase="distance"))
-            records = parsed
-        else:
-            distance_commands = _run_commands(plan.commands, executor, phase="distance")
-            records = tuple(distance_adapter.parse_distance(parse_ctx))
-
+        distance_commands, records = _execute_plan(
+            plan,
+            executor=executor,
+            phase="distance",
+            plan_kind="distance",
+            parse_ctx=parse_ctx,
+            parse=distance_adapter.parse_distance,
+        )
         normalized = _checked_records(records, DistanceRecord, spec.name)
         if verify_inputs:
             verify_refs_unchanged(query_refs, role="query")

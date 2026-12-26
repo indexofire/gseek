@@ -98,3 +98,28 @@ def test_external_reference_with_provided_sha_never_hashes(
         adapter=FakeDistanceAdapter(),
     )
     assert calls == [], f"provided sha must not trigger content hashing: {calls}"
+
+
+def test_distance_parse_failure_manifest_audits_command_once(fasta_pair, tmp_path: Path) -> None:
+    from gseek.errors import ParseError
+
+    class BadParseAdapter(FakeDistanceAdapter):
+        def parse_distance(self, ctx, stream=None):  # type: ignore[no-untyped-def]
+            for _ in stream or ():
+                pass
+            raise ParseError("boom", line_number=1)
+
+    query, reference = fasta_pair
+    destination = tmp_path / "failed.json"
+    with pytest.raises(ParseError):
+        run_distance(
+            DistanceRequest(query=(query,), reference=(reference,)),
+            adapter=BadParseAdapter(),
+            manifest_path=destination,
+        )
+    import json
+
+    document = json.loads(destination.read_text(encoding="utf-8"))
+    assert document["status"] == "failed"
+    assert len(document["commands"]) == 1
+    assert document["commands"][0]["label"] == "fake distance"

@@ -21,6 +21,10 @@ gseek --error-format {json,text} <command> ...
 
 `--error-format` 必须放在子命令之前。
 
+参数解析错误（未知子命令或缺少必填选项）会在 stderr 打印帮助文本和一行
+`gseek: error:` 并以 `2` 退出；单行 `gseek.error/1` JSON 适用于解析完成后
+抛出的错误。
+
 ## 命令
 
 | 命令 | 用途 |

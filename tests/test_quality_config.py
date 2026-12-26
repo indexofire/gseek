@@ -1,0 +1,31 @@
+"""Quality-gate configuration contracts."""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_coverage_exclusions_only_skip_standalone_stub_lines() -> None:
+    data = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    patterns = data["tool"]["coverage"]["report"]["exclude_lines"]
+
+    annotation = "    records: tuple[Any, ...],"
+    matched = [pattern for pattern in patterns if re.search(pattern, annotation)]
+    assert not matched, (
+        f"coverage exclude_lines patterns match type annotations containing '...': {matched}"
+    )
+    stub = "    ..."
+    assert any(re.search(pattern, stub) for pattern in patterns)
+
+
+def test_declared_versions_match() -> None:
+    import gseek
+
+    pyproject = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    pixi = tomllib.loads((_ROOT / "pixi.toml").read_text(encoding="utf-8"))
+    assert gseek.__version__ == pyproject["project"]["version"]
+    assert gseek.__version__ == pixi["workspace"]["version"]

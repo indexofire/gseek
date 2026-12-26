@@ -7,7 +7,7 @@ import gzip
 import lzma
 import os
 import re
-import tempfile
+import secrets
 import zlib
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager, suppress
@@ -423,16 +423,31 @@ def _write_fasta_record(
         handle.write("\n")
 
 
+def _open_atomic_temp(path: Path, *, mode: int) -> tuple[int, Path]:
+    """Create an exclusive temp file next to *path* with umask applied.
+
+    ``os.open(..., mode)`` lets the kernel apply the process umask without the
+    global ``os.umask`` dance (which races with other threads).
+    """
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    for _ in range(100):
+        candidate = path.parent / f".{path.name}.{secrets.token_hex(8)}.tmp"
+        try:
+            descriptor = os.open(candidate, flags, mode)
+        except FileExistsError:
+            continue
+        return descriptor, candidate
+    raise InputError(
+        f"could not create a temporary file next to {path}",
+        context={"path": str(path)},
+    )
+
+
 def _atomic_text_writer(path: Path) -> tuple[IO[str], Path]:
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        dir=str(path.parent),
-        text=True,
-    )
+    descriptor, temporary = _open_atomic_temp(path, mode=0o666)
     handle = os.fdopen(descriptor, "w", encoding="utf-8", newline="\n")
-    return handle, Path(temporary_name)
+    return handle, temporary
 
 
 def merge_fasta(
@@ -535,14 +550,11 @@ def merge_fasta(
 def _atomic_publish(temporary: Path, destination: Path, *, mode: int | None = None) -> None:
     """chmod-per-rename-per-dirsync: the visible file must be durable.
 
-    ``mode=None`` preserves the historical user-umask behaviour. Callers that
-    publish sensitive data (run manifests) pass an explicit private mode.
+    ``mode=None`` keeps the permissions the temp file got from the umask at
+    creation time. Callers that publish sensitive data (run manifests) pass an
+    explicit private mode.
     """
-    if mode is None:
-        mask = os.umask(0)
-        os.umask(mask)
-        os.chmod(temporary, 0o666 & ~mask)
-    else:
+    if mode is not None:
         os.chmod(temporary, mode)
     os.replace(temporary, destination)
     try:
@@ -562,12 +574,7 @@ def atomic_write_text(
 ) -> None:
     """Atomically write *text* to *path* (same-directory temp + rename)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        dir=str(path.parent),
-    )
-    temporary = Path(temporary_name)
+    descriptor, temporary = _open_atomic_temp(path, mode=mode if mode is not None else 0o666)
     try:
         with os.fdopen(descriptor, "w", encoding=encoding, newline="\n") as handle:
             handle.write(text)
@@ -582,12 +589,7 @@ def atomic_write_text(
 def atomic_write_bytes(path: Path, data: bytes, *, mode: int | None = None) -> None:
     """Atomically write *data* to *path*."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        dir=str(path.parent),
-    )
-    temporary = Path(temporary_name)
+    descriptor, temporary = _open_atomic_temp(path, mode=mode if mode is not None else 0o666)
     try:
         with os.fdopen(descriptor, "wb") as handle:
             handle.write(data)

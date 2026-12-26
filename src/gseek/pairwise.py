@@ -2,8 +2,7 @@
 
 Like :mod:`gseek.ispcr`, this is arithmetic on sequences: it runs inline on
 the standard library (gseek's zero-dependency rule), needs no tool, no index
-and no subprocess, and an optional accelerator can take over transparently
-(``pairwise_backend()``).
+and no subprocess.
 
 Why it lives in gseek: every other capability answers "where does this read
 or primer hit that reference *roughly*". A pairwise aligner answers the
@@ -66,9 +65,6 @@ _MAX_DP_CELLS: Final = 16_000_000
 #: Infix candidate ends kept per target; a degenerate query in a large target
 #: can light up every offset, and the traceback per end is not free.
 _MAX_SITES: Final = 4096
-#: Cached optional accelerator module; False once probed and unavailable.
-_FAST_MODULE: Any = None
-
 _INSERTION, _DELETION, _DIAGONAL = 1, 2, 3
 
 
@@ -637,16 +633,8 @@ def _single_record(source: str | Path, *, default_id: str) -> tuple[str, str]:
 
 
 def pairwise_backend() -> str:
-    """``"rust"`` when the optional accelerator is importable, else ``"python"``."""
-    global _FAST_MODULE
-    if _FAST_MODULE is None:
-        try:  # pragma: no cover - depends on the optional wheel
-            from gseek import _pairwise_fast  # type: ignore[attr-defined]
-
-            _FAST_MODULE = _pairwise_fast
-        except ImportError:  # pragma: no cover - default install
-            _FAST_MODULE = False
-    return "rust" if _FAST_MODULE else "python"
+    """Return the active pairwise engine (currently always ``"python"``)."""
+    return "python"
 
 
 __all__ = [

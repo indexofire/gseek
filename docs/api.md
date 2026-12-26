@@ -713,7 +713,7 @@ $ gseek pairwise -q ACGTTGCA -t TTTTACGTTGCAGGGG -m infix
 | Gap placement | left-aligned inside repeats (the first optimal path prefers diagonals), matching the GA4GH normalisation convention |
 | Alphabet | characters compare literally after upper-casing; no IUPAC expansion (an `N` never matches) — proteins work too |
 | Limits | `local` builds the full matrix and refuses more than 16 M cells (`--mode local` on 4 kb × 4 kb is the practical ceiling); `infix` keeps at most 4096 candidate ends per target |
-| Performance (pure Python) | `edit_distance` 10 kb × 10 kb in ~65 ms; `infix` 20 bp in a 1 Mb contig in ~0.5 s; `global` 5 kb × 5 kb with a few edits in ~55 ms; `local` 2 kb × 2 kb in ~0.6 s. `pairwise_backend()` reports `python` or `rust` |
+| Performance (pure Python) | `edit_distance` 10 kb × 10 kb in ~65 ms; `infix` 20 bp in a 1 Mb contig in ~0.5 s; `global` 5 kb × 5 kb with a few edits in ~55 ms; `local` 2 kb × 2 kb in ~0.6 s. `pairwise_backend()` currently reports `python` |
 
 The result document is `gseek.pairwise/1`. Records carry `cigar` and
 `edit_distance` (or `score`) tags, `identity_method` `pairwise_edit` or

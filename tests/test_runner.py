@@ -557,7 +557,8 @@ def test_parse_failure_manifest_audits_streamed_command(fasta_pair, tmp_path: Pa
         )
     document = json.loads(destination.read_text(encoding="utf-8"))
     assert document["status"] == "failed"
-    assert document["commands"], "streamed command must be audited on parse failure"
+    assert len(document["commands"]) == 1, "each command must be audited exactly once"
+    assert document["commands"][0]["label"] == "fake align"
 
 
 class RecordingIndexAdapter(FakeAdapter):

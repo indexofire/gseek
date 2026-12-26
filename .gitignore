@@ -59,5 +59,4 @@ _build/
 
 # Rust accelerator build artifacts
 rust/*/target/
-rust/*/Cargo.lock
 *.so

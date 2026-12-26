@@ -684,7 +684,7 @@ $ gseek pairwise -q ACGTTGCA -t TTTTACGTTGCAGGGG -m infix
 | 空位位置 | 重复区内左对齐（首条最优路径优先对角线），与 GA4GH 规范化约定一致 |
 | 字母表 | 大写后逐字符比较；不做 IUPAC 展开（`N` 永不匹配）——蛋白序列同样适用 |
 | 上限 | `local` 构建完整矩阵，超过 1600 万单元格即拒绝（`--mode local` 的实用上限约为 4 kb × 4 kb）；`infix` 每个 target 最多保留 4096 个候选终点 |
-| 性能（纯 Python） | `edit_distance` 10 kb × 10 kb 约 65 ms；`infix` 20 bp 在 1 Mb contig 中约 0.5 s；`global` 5 kb × 5 kb 少量编辑约 55 ms；`local` 2 kb × 2 kb 约 0.6 s。`pairwise_backend()` 返回 `python` 或 `rust` |
+| 性能（纯 Python） | `edit_distance` 10 kb × 10 kb 约 65 ms；`infix` 20 bp 在 1 Mb contig 中约 0.5 s；`global` 5 kb × 5 kb 少量编辑约 55 ms；`local` 2 kb × 2 kb 约 0.6 s。`pairwise_backend()` 当前返回 `python` |
 
 结果文档为 `gseek.pairwise/1`。记录带 `cigar` 与 `edit_distance`（或 `score`）标签、
 `identity_method` 为 `pairwise_edit` 或 `pairwise_sw`，以及带空位的 `query_aligned` /

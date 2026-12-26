@@ -12,6 +12,29 @@ All notable changes to this project are documented here. The format follows
   and accepted `version` even though dispatch rejected it; `--version` / `-V`
   is now the only supported way to print the version, and `gseek version`
   fails as an invalid choice.
+- **Coverage exclusions no longer hide typed code**: the stub-line pattern in
+  `pyproject.toml` matched any annotation containing `...`
+  (`tuple[Any, ...]`), excluding whole function bodies from coverage; it is
+  now anchored to standalone stub lines.
+- **Atomic writes no longer mutate the process umask**: temp files are created
+  through `os.open(..., 0o666)` so the kernel applies the umask without the
+  thread-unsafe `os.umask(0)` probe.
+- **Failed-run manifests no longer duplicate streamed commands**: the shared
+  runner execution path attaches each executed command exactly once, for
+  alignment and distance runs alike.
+- **Release version check covers every declaration**: the release workflow now
+  verifies the tag against `gseek.__version__`, `pyproject.toml`, and
+  `pixi.toml`; contract tests pin the package version sources together.
+
+### Changed
+
+- Internal runner setup shared between alignment, iterable alignment, and
+  distance runs (probe/bind, effective request, workspace, plan execution),
+  removing duplicated orchestration and a dead index-planning line.
+- `pairwise_backend()` no longer advertises a nonexistent optional Rust
+  accelerator.
+- CI builds and tests the optional `gseek-ispcr-fast` wheel, whose
+  `Cargo.lock` is now tracked for reproducible builds.
 
 ### Added
 

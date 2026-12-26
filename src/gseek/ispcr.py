@@ -473,9 +473,9 @@ def _sites_gapped(
 def _fast_scanner(haystack: bytes) -> Any | None:
     """The optional Rust scanner for one contig, or None for the pure-Python path.
 
-    The accelerator is a separate optional wheel (``gseek[ispcr-fast]``); when it
-    is absent — the default install — the pure-Python engine runs and the results
-    are identical.
+    The accelerator is a separately built optional wheel
+    (``gseek-ispcr-fast``); when it is absent — the default install — the
+    pure-Python engine runs and the results are identical.
     """
     global _FAST_MODULE
     if ispcr_backend() != "rust":
