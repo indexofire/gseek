@@ -484,7 +484,12 @@ def _fast_scanner(haystack: bytes) -> Any | None:
     if scanner is None:  # pragma: no cover - broken install
         _FAST_MODULE = False
         return None
-    return scanner(haystack)
+    instance = scanner(haystack)
+    # The Rust index is unbounded per bucket; low-complexity targets use the
+    # capped Python sweep so both engines return the same truncated site set.
+    if getattr(instance, "overloaded", False):
+        return None
+    return instance
 
 
 def ispcr_backend() -> str:
@@ -521,9 +526,13 @@ def _rust_seed_counts(primer: str, seed_length: int) -> tuple[int, int]:
     if length < seed_length:
         return 0, 0
     hamming_count = max(1, length // seed_length)
-    hamming_offsets = [
-        index * (length - seed_length) // hamming_count for index in range(hamming_count)
-    ]
+    hamming_offsets = (
+        [0]
+        if hamming_count <= 1
+        else [
+            index * (length - seed_length) // (hamming_count - 1) for index in range(hamming_count)
+        ]
+    )
     gapped_offsets = range(0, length - seed_length + 1, seed_length)
     return (
         _seed_count(primer, seed_length, hamming_offsets),
@@ -532,13 +541,16 @@ def _rust_seed_counts(primer: str, seed_length: int) -> tuple[int, int]:
 
 
 def _scanner_covers(primer: str, mismatches: int, max_edits: int) -> bool:
-    """Whether the optional scanner can verify this primer/budget combination.
+    """Whether the Rust scanner can verify this primer/budget combination.
 
-    The Rust accelerator indexes disjoint 8 nt seeds and has no full-sweep
-    fallback. With fewer searchable seeds than the relevant budget + 1, a
-    tolerated site can hide every seed; the Python scanner handles that case,
-    so the accelerator must stay out of the way.
+    The Rust accelerator indexes disjoint 8 nt ACGT seeds and compares bytes
+    literally, so IUPAC degenerate primers stay on the Python engine. With
+    fewer searchable seeds than the relevant budget + 1, a tolerated site can
+    hide every seed; the Python scanner handles that case too, so the
+    accelerator must stay out of the way.
     """
+    if any(base not in "ACGT" for base in primer):
+        return False
     seed_length = int(getattr(_FAST_MODULE, "SEED_LENGTH", _RUST_SEED_LENGTH))
     hamming_seeds, gapped_seeds = _rust_seed_counts(primer, seed_length)
     limit = min(mismatches, len(primer))

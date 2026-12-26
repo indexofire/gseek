@@ -37,6 +37,7 @@ from gseek.ispcr import (
     ispcr,
     positive_pairs,
     read_primers,
+    reverse_complement,
 )
 
 FWD = "ACGTACGTACGTACGTACGT"  # 20 nt
@@ -306,6 +307,114 @@ def test_short_primer_bypasses_the_optional_scanner(
         max_mismatches=0,
     )
     assert len(result.amplicons) == 1
+
+
+def test_overlapping_seed_window_still_finds_a_mismatched_primer(
+    tmp_path: Path,
+) -> None:
+    import importlib
+
+    module = importlib.import_module("gseek.ispcr")
+    assert module.ispcr_backend() == "rust"
+    primer = "TCGACTTAGCCGGGTAC"  # 17 nt: two disjoint 8 nt seeds at 0 and 9
+    mutated = primer[:5] + "A" + primer[6:]  # mismatch inside the first seed
+    genome = _write(
+        tmp_path / "seed-window.fna",
+        f">ctg\n{'G' * 10}{mutated}{'A' * 120}{_rc(REV)}\n",
+    )
+    result = ispcr(
+        genome,
+        [PrimerPair("p", primer, REV, min_size=100, max_size=1000)],
+        max_mismatches=1,
+    )
+    assert len(result.amplicons) == 1
+    assert result.amplicons[0].forward_mismatches == 1
+
+
+def test_low_complexity_target_falls_back_to_the_capped_python_sweep() -> None:
+    import importlib
+
+    module = importlib.import_module("gseek.ispcr")
+    assert module.ispcr_backend() == "rust"
+    assert module._fast_scanner(b"A" * 5000) is None
+    assert module._fast_scanner(b"A" * 100) is not None
+
+
+def test_short_target_with_a_deleted_primer_base_is_found() -> None:
+    import importlib
+
+    module = importlib.import_module("gseek.ispcr")
+    assert module.ispcr_backend() == "rust"
+    primer = "ACGTTGCAGATCCGTAAGCTTGACCGTAGCTAG"
+    haystack = (primer[:3] + primer[4:]).encode()  # deletion leaves 32 < 33 nt
+    fast = module._FAST_MODULE
+    scanner = fast.SiteScanner(haystack) if fast else None
+    rust = module._all_sites(haystack, primer, 0, 1, scanner)
+    python = module._all_sites(haystack, primer, 0, 1, None)
+    assert rust == python
+
+
+def test_iupac_primer_that_passes_the_seed_threshold_stays_exact(
+    tmp_path: Path,
+) -> None:
+    import importlib
+
+    module = importlib.import_module("gseek.ispcr")
+    assert module.ispcr_backend() == "rust"
+    primer = "ACGTTGCAGATCCGTAAGCTTGACCGTAGCTAG"
+    degenerate = primer[:2] + "R" + primer[3:]  # R matches the target's G
+    genome = _write(
+        tmp_path / "iupac.fna",
+        f">ctg\n{primer}{'A' * 120}{_rc(REV)}\n",
+    )
+    result = ispcr(
+        genome,
+        [PrimerPair("p", degenerate, REV, min_size=100, max_size=1000)],
+        max_mismatches=2,
+    )
+    assert len(result.amplicons) == 1
+    assert result.amplicons[0].forward_mismatches == 0
+
+
+def test_rust_scanner_finds_an_insertion_near_the_primer_start(
+    tmp_path: Path,
+) -> None:
+    import importlib
+
+    module = importlib.import_module("gseek.ispcr")
+    assert module.ispcr_backend() == "rust"
+    primer = "ACGTTGCAGATCCGTAAGCTTGACCGTAGCTAG"
+    inserted = primer[:4] + "T" + primer[4:]
+    genome = _write(
+        tmp_path / "insertion.fna",
+        f">ctg\n{inserted}{'A' * 120}{_rc(REV)}\n",
+    )
+    result = ispcr(
+        genome,
+        [PrimerPair("p", primer, REV, min_size=100, max_size=1000)],
+        max_mismatches=0,
+        max_edits=1,
+    )
+    assert len(result.amplicons) == 1
+    amplicon = result.amplicons[0]
+    assert amplicon.forward_start == 0
+    assert amplicon.forward_span == len(primer) + 1
+    assert amplicon.forward_edits == {
+        "substitutions": 0,
+        "insertions": 1,
+        "deletions": 0,
+    }
+
+
+def test_rust_reverse_complement_matches_python_iupac_and_case() -> None:
+    import importlib
+
+    module = importlib.import_module("gseek.ispcr")
+    assert module.ispcr_backend() == "rust"
+    fast = module._FAST_MODULE
+    for sequence in (FWD, "acgtACGT", "ACGTRYSWKMBDHVN", "acgtryswkmbdhvn"):
+        native = fast.SiteScanner.reverse_complement(sequence.encode()).decode()
+        assert native == reverse_complement(sequence)
 
 
 def test_python_fallback_when_rust_extension_is_unavailable(

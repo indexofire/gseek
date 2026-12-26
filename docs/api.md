@@ -655,7 +655,7 @@ assembly.fna  HS55_1  ctg3    1250   1583 334   0       0
 | Orientation | both strands are searched; coordinates are always on the forward strand, 0-based half-open |
 | Mismatches | counted per primer; `max_mismatches` is a run default a pair may override |
 | Indels | `max_edits` enables a gapped pass (edits = substitutions + insertions + deletions per primer site); it runs only when the substitution scan finds nothing, and `0` (default) keeps substitution-only matching |
-| Performance | default build ships the bundled Rust scanner (`rust/ispcr`, q-gram index + banded edit distance), replacing per-seed scans with one pass per contig: 7 pairs 263 → 20 ms per 1.7 Mb genome. The pure-Python engine is the fallback when the extension is unavailable or a short primer / seed budget lies outside the scanner guarantee |
+| Performance | default build ships the bundled Rust scanner (`rust/ispcr`, q-gram index + banded edit distance), replacing per-seed scans with one pass per contig: 7 pairs 263 → 20 ms per 1.7 Mb genome. The pure-Python engine is the fallback when the extension is unavailable, a primer is IUPAC-degenerate/short, a seed budget lies outside the scanner guarantee, or a low-complexity contig exceeds the 4096-hit cap |
 | IUPAC | ambiguity codes in a primer match their expansion; an ambiguity code in the target is a mismatch, never a match |
 | Contigs | one contig per amplicon — products never span contigs |
 | Limits | seed-and-verify search; at most 4096 seed hits verified per seed, so a low-complexity target cannot blow up the runtime |

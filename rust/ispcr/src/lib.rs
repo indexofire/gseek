@@ -24,6 +24,9 @@ use pyo3::types::PyBytes;
 /// Seed length for the q-gram index; every primer seed is padded/split to it.
 const Q: usize = 8;
 const BUCKETS: usize = 1 << (2 * Q);
+/// Same per-seed occurrence cap as the Python engine: a low-complexity target
+/// falls back to Python instead of expanding an unbounded candidate list.
+const MAX_SEED_HITS: usize = 4096;
 
 #[inline]
 fn encode_base(base: u8) -> Option<u32> {
@@ -50,6 +53,7 @@ fn encode_qmer(haystack: &[u8], start: usize) -> Option<u32> {
 struct QGramIndex {
     heads: Vec<i32>,
     next: Vec<i32>,
+    overloaded: bool,
 }
 
 impl QGramIndex {
@@ -64,7 +68,24 @@ impl QGramIndex {
                 }
             }
         }
-        QGramIndex { heads, next }
+        let mut overloaded = false;
+        'outer: for bucket in 0..BUCKETS {
+            let mut position = heads[bucket];
+            let mut count = 0usize;
+            while position >= 0 {
+                count += 1;
+                if count > MAX_SEED_HITS {
+                    overloaded = true;
+                    break 'outer;
+                }
+                position = next[position as usize];
+            }
+        }
+        QGramIndex {
+            heads,
+            next,
+            overloaded,
+        }
     }
 
     /// Visit every index position whose q-mer equals `code`.
@@ -201,6 +222,12 @@ impl SiteScanner {
         }
     }
 
+    /// True when any q-gram bucket exceeds the Python engine's hit cap.
+    #[getter]
+    fn overloaded(&self) -> bool {
+        self.index.overloaded
+    }
+
     /// Sites of `primer` in the contig.
     ///
     /// Returns a list of `(position, substitutions, span, insertions, deletions)`.
@@ -214,7 +241,7 @@ impl SiteScanner {
         max_edits: usize,
     ) -> Vec<(usize, usize, usize, usize, usize)> {
         let length = primer.len();
-        if length == 0 || self.haystack.len() < length {
+        if length == 0 {
             return Vec::new();
         }
         let hamming = self.hamming_sites(primer, max_mismatches);
@@ -241,7 +268,11 @@ impl SiteScanner {
         let mut candidates: Vec<usize> = Vec::new();
         let mut usable_seeds = 0usize;
         for seed_index in 0..seed_count {
-            let offset = seed_index * (length - Q) / seed_count.max(1);
+            let offset = if seed_count <= 1 {
+                0
+            } else {
+                seed_index * (length - Q) / (seed_count - 1)
+            };
             let Some(code) = encode_qmer(primer, offset) else {
                 continue;
             };
@@ -308,24 +339,25 @@ impl SiteScanner {
         if length < Q {
             return Vec::new();
         }
-        let span_limit = self
-            .haystack
-            .len()
-            .saturating_sub(length.saturating_sub(max_edits));
-        if span_limit == 0 {
+        let min_span = length.saturating_sub(max_edits).max(1);
+        if self.haystack.len() < min_span {
             return Vec::new();
         }
+        let span_limit = self.haystack.len() - min_span;
         let mut candidates: Vec<usize> = Vec::new();
         let seed_length = Q.min(length);
         let mut offset = 0usize;
         while offset + seed_length <= length {
             if let Some(code) = encode_qmer(primer, offset) {
                 self.index.for_each(code, |position| {
-                    for shift in 0..=(2 * max_edits) {
-                        if let Some(start) = (position + shift).checked_sub(offset) {
-                            if start < span_limit {
-                                candidates.push(start);
-                            }
+                    // An insertion before/inside the seed shifts its observed
+                    // position right; a deletion shifts it left. Search both
+                    // directions, matching the Python engine's candidate window.
+                    let base = position as isize - offset as isize;
+                    for shift in -(max_edits as isize)..=(max_edits as isize) {
+                        let start = base + shift;
+                        if start >= 0 && (start as usize) <= span_limit {
+                            candidates.push(start as usize);
                         }
                     }
                 });
@@ -358,23 +390,51 @@ impl SiteScanner {
         kept
     }
 
-    /// 2-bit reverse complement, so callers can scan both strands with the same
-    /// primer patterns.
+    /// IUPAC-aware reverse complement (case preserved), matching the Python engine.
     #[staticmethod]
     fn reverse_complement<'py>(py: Python<'py>, sequence: &[u8]) -> Bound<'py, PyBytes> {
-        let complement: Vec<u8> = sequence
-            .iter()
-            .rev()
-            .map(|base| match base {
-                b'A' => b'T',
-                b'T' => b'A',
-                b'C' => b'G',
-                b'G' => b'C',
-                other => *other,
-            })
-            .collect();
-        PyBytes::new(py, &complement)
+        PyBytes::new(py, &complement_sequence(sequence))
     }
+}
+
+fn complement_sequence(sequence: &[u8]) -> Vec<u8> {
+    sequence
+        .iter()
+        .rev()
+        .map(|base| match base {
+            b'A' => b'T',
+            b'T' => b'A',
+            b'C' => b'G',
+            b'G' => b'C',
+            b'R' => b'Y',
+            b'Y' => b'R',
+            b'S' => b'S',
+            b'W' => b'W',
+            b'K' => b'M',
+            b'M' => b'K',
+            b'B' => b'V',
+            b'V' => b'B',
+            b'D' => b'H',
+            b'H' => b'D',
+            b'N' => b'N',
+            b'a' => b't',
+            b't' => b'a',
+            b'c' => b'g',
+            b'g' => b'c',
+            b'r' => b'y',
+            b'y' => b'r',
+            b's' => b's',
+            b'w' => b'w',
+            b'k' => b'm',
+            b'm' => b'k',
+            b'b' => b'v',
+            b'v' => b'b',
+            b'd' => b'h',
+            b'h' => b'd',
+            b'n' => b'n',
+            other => *other,
+        })
+        .collect()
 }
 
 #[pymodule]
@@ -408,6 +468,11 @@ mod tests {
         let sites = scanner.sites(primer, 2, 0);
         assert_eq!(sites.len(), 1);
         assert_eq!(sites[0].1, 2);
+    }
+
+    #[test]
+    fn reverse_complement_handles_iupac_and_case() {
+        assert_eq!(complement_sequence(b"acgtRYN"), b"NRYacgt");
     }
 
     #[test]

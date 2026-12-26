@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **Rust `ispcr` scanner accuracy parity**: differential testing against the
+  Python engine found and fixed five mismatches — gapped candidate shifts now
+  search both directions (`±max_edits`), hamming seed offsets are truly
+  disjoint, targets shorter than the primer by an allowed deletion are
+  searched, IUPAC/degenerate primers stay on the Python engine (the Rust
+  scanner compares bytes literally), and low-complexity contigs whose q-gram
+  bucket exceeds the 4096-hit cap fall back to the capped Python sweep.
+  `SiteScanner.reverse_complement` now matches Python's IUPAC/case-preserving
+  complement.
 - **CLI `version` subcommand fully removed**: the parser still advertised
   and accepted `version` even though dispatch rejected it; `--version` / `-V`
   is now the only supported way to print the version, and `gseek version`
