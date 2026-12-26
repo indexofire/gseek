@@ -7,6 +7,8 @@ Goal: run one alignment and produce a manifest that can be verified and replayed
 ## 1. Requirements
 
 - Python **>=3.12**
+- Rust toolchain (`cargo`) only when building from source; wheels bundle the
+  `ispcr` Rust extension
 - External tools installed separately:
 
 ```bash
@@ -25,7 +27,7 @@ PyPI release 0.10.8, a locally built wheel, or a source checkout:
 pip install gseek==0.10.8
 
 # or install the locally built wheel
-uv pip install dist/gseek-0.10.8-py3-none-any.whl
+uv pip install dist/gseek-0.10.8-*.whl
 
 # or run from a source checkout
 pip install -e ".[dev]"

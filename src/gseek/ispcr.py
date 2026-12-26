@@ -57,7 +57,7 @@ _MAX_SEED_HITS: Final = 4096
 MAX_PRIMER_LENGTH: Final = 100
 #: Most edits the gapped pass tolerates per primer site, whatever the length.
 MAX_PRIMER_EDITS: Final = 5
-#: Cached optional accelerator module; False once probed and unavailable.
+#: Cached Rust accelerator module; False once probed and unavailable.
 _FAST_MODULE: Any = None
 
 _COMPLEMENT = str.maketrans("ACGTRYSWKMBDHVNacgtryswkmbdhvn", "TGCAYRSWMKVHDBNtgcayrswmkvhdbn")
@@ -471,11 +471,11 @@ def _sites_gapped(
 
 
 def _fast_scanner(haystack: bytes) -> Any | None:
-    """The optional Rust scanner for one contig, or None for the pure-Python path.
+    """The bundled Rust scanner for one contig, or None for the Python fallback.
 
-    The accelerator is a separately built optional wheel
-    (``gseek-ispcr-fast``); when it is absent — the default install — the
-    pure-Python engine runs and the results are identical.
+    Default gseek builds include ``gseek._ispcr_fast``. If the extension is
+    unavailable (for example a source checkout without a build), the
+    pure-Python engine runs and produces identical results.
     """
     global _FAST_MODULE
     if ispcr_backend() != "rust":
@@ -488,14 +488,14 @@ def _fast_scanner(haystack: bytes) -> Any | None:
 
 
 def ispcr_backend() -> str:
-    """``"rust"`` when the optional accelerator is importable, else ``"python"``."""
+    """``"rust"`` for the default bundled scanner, else ``"python"`` fallback."""
     global _FAST_MODULE
     if _FAST_MODULE is None:
-        try:  # pragma: no cover - depends on the optional wheel
+        try:
             from gseek import _ispcr_fast  # type: ignore[attr-defined]
 
             _FAST_MODULE = _ispcr_fast
-        except ImportError:  # pragma: no cover - default install
+        except ImportError:
             _FAST_MODULE = False
     return "rust" if _FAST_MODULE else "python"
 

@@ -6,12 +6,12 @@
 
 `gseek` turns BLAST+, minimap2, MUMmer4, KMA, BWA, mash, sourmash, and skani
 into one request/result model — with content-addressed indexes, lossless
-records, and replayable run manifests. It is pure Python: zero runtime
-dependencies.
+records, and replayable run manifests. It has zero third-party runtime
+dependencies, with a bundled Rust accelerator for `ispcr`.
 
 <span class="gseek-badge">Python ≥ 3.12</span>
 <span class="gseek-badge">8 backends</span>
-<span class="gseek-badge">stdlib only</span>
+<span class="gseek-badge">Rust-accelerated ispcr</span>
 <span class="gseek-badge">MIT</span>
 
 [Quickstart](quickstart.md){ .md-button .md-button--primary }
@@ -51,8 +51,9 @@ dependencies.
 
     ---
 
-    `gseek` is stdlib-only Python. External aligners stay external, discovered
-    at runtime with actionable errors when a binary or version is missing.
+    The core is stdlib-only Python with a bundled Rust `ispcr` scanner.
+    External aligners stay external, discovered at runtime with actionable
+    errors when a binary or version is missing.
 
 </div>
 

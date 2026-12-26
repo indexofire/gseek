@@ -7,6 +7,7 @@
 ## 1. 环境
 
 - Python **≥ 3.12**
+- 仅源码构建需要 Rust 工具链（`cargo`）；wheel 已内置 `ispcr` Rust 扩展
 - 外部工具按需安装，不随 Python 包分发：
 
 ```bash
@@ -25,7 +26,7 @@ conda install -c bioconda blast minimap2 mummer4 kma bwa mash sourmash skani
 pip install gseek==0.10.8
 
 # 或安装本地构建的 wheel
-uv pip install dist/gseek-0.10.8-py3-none-any.whl
+uv pip install dist/gseek-0.10.8-*.whl
 
 # 或从源码运行
 pip install -e ".[dev]"

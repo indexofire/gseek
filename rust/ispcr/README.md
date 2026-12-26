@@ -1,9 +1,9 @@
-# `gseek-ispcr-fast` — optional Rust accelerator for `gseek.ispcr`
+# Rust `ispcr` accelerator (bundled by default in `gseek`)
 
-`gseek.ispcr` is pure Python by design (zero runtime dependencies). At the
-default 7-30 primer pairs that means one `bytes.find` pass per primer seed: 250 ms
-per genome for 7 pairs, 1.1 s for 30 — and because the scan holds the GIL,
-`--jobs` threads give no speedup.
+The Rust scanner is built into the default `gseek` wheel as
+`gseek._ispcr_fast`. The pure-Python engine remains as the fallback when the
+extension is unavailable or a primer/budget combination is outside the
+scanner's seed guarantee.
 
 This crate replaces the scan with **one pass per contig**:
 
@@ -22,19 +22,23 @@ Measured on 1.6-1.7 Mb *C. jejuni* assemblies (single thread, 8 genomes):
 
 ## Build
 
+The extension is part of the main package build (root `pyproject.toml` uses
+maturin with `manifest-path = "rust/ispcr/Cargo.toml"`):
+
 ```console
-cd rust/ispcr
-maturin build --release           # wheel in target/wheels/
-# or, into the active interpreter:
-maturin develop --release
+# from the repository root
+uv build                          # platform/Python-tagged gseek wheel + sdist
+maturin build --release           # direct wheel build
 ```
 
-`maturin` builds the extension as `gseek._ispcr_fast`; `gseek.ispcr` imports it
-when it is present and silently falls back to the Python engine otherwise, so a
-plain `pip install gseek` keeps working with identical results.
+Rust unit tests:
 
-Set `PYO3_PYTHON=<interpreter>` when the build environment's Python is not the
-one you want to link against.
+```console
+cargo test --release --locked --manifest-path rust/ispcr/Cargo.toml
+```
+
+Source builds require a Rust toolchain. Set `PYO3_PYTHON=<interpreter>` when
+the build environment's Python is not the one you want to link against.
 
 ## Contract
 
@@ -43,9 +47,9 @@ one you want to link against.
 site records the Python engine produces. Short primers and budgets that cannot
 leave a clean 8 nt seed fall back to a full sweep, and `gseek.ispcr` bypasses
 the scanner for combinations where its seed guarantees still cannot hold.
-`tests/test_ispcr.py` pins that parity (and skips when the accelerator is not
-installed), so the accelerator stays a performance knob and never a behaviour
-change.
+`tests/test_ispcr.py` pins that parity and forces the Python engine as a
+reference, so the accelerator stays a performance knob and never a behaviour
+change. CI requires the Rust extension in packaged builds.
 
 ## Why q = 8
 

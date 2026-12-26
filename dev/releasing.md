@@ -53,8 +53,9 @@ uv build --out-dir dist
 ls -lh dist
 ```
 
-The wheel is built from the sdist, which catches missing files and build-backend
-mistakes.
+The wheel is platform/Python-tagged because it bundles the Rust `ispcr`
+scanner. It is built from the sdist, which catches missing files and
+build-backend mistakes. Source builds need a Rust toolchain (`cargo`).
 
 ## 4. Verify the artifacts
 
@@ -63,7 +64,7 @@ uvx --from twine twine check dist/*
 
 rm -rf /tmp/gseek-release-venv
 uv venv --python 3.12 /tmp/gseek-release-venv
-uv pip install --python /tmp/gseek-release-venv/bin/python dist/gseek-X.Y.Z-py3-none-any.whl
+uv pip install --python /tmp/gseek-release-venv/bin/python dist/gseek-X.Y.Z-*.whl
 /tmp/gseek-release-venv/bin/gseek --version
 /tmp/gseek-release-venv/bin/gseek backends --json
 /tmp/gseek-release-venv/bin/gseek --help
@@ -117,7 +118,7 @@ Use a token scoped to the project once it exists; keep it out of shell history:
 ```bash
 read -rs UV_PUBLISH_TOKEN
 export UV_PUBLISH_TOKEN
-uv publish dist/gseek-X.Y.Z-py3-none-any.whl dist/gseek-X.Y.Z.tar.gz
+uv publish dist/gseek-X.Y.Z-*.whl dist/gseek-X.Y.Z.tar.gz
 unset UV_PUBLISH_TOKEN
 ```
 

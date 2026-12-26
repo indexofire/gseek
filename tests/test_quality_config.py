@@ -29,3 +29,14 @@ def test_declared_versions_match() -> None:
     pixi = tomllib.loads((_ROOT / "pixi.toml").read_text(encoding="utf-8"))
     assert gseek.__version__ == pyproject["project"]["version"]
     assert gseek.__version__ == pixi["workspace"]["version"]
+
+
+def test_rust_ispcr_extension_is_part_of_the_default_build() -> None:
+    data = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert data["build-system"]["build-backend"] == "maturin"
+    maturin = data["tool"]["maturin"]
+    assert maturin["module-name"] == "gseek._ispcr_fast"
+    assert maturin["python-source"] == "src"
+    manifest = _ROOT / maturin["manifest-path"]
+    assert manifest.is_file()
+    assert manifest == _ROOT / "rust" / "ispcr" / "Cargo.toml"

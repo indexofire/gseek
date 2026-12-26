@@ -73,7 +73,7 @@ one is missing or too old.
 pip install gseek==0.10.8
 ```
 
-From source:
+From source (requires a Rust toolchain for the bundled `ispcr` extension):
 
 ```bash
 pip install -e ".[dev]"

@@ -1,8 +1,9 @@
 """in-silico PCR (isPCR) — primer pairs in, amplicons out.
 
-The engine is a pure-stdlib seed-and-verify search so that any consumer
-(gspec, gside, scripts) can ask "does this pair amplify, and what is the
-product size" without adding an exonerate/ipcress dependency.
+The default build uses the bundled Rust q-gram scanner; a pure-Python
+seed-and-verify engine remains as the fallback, so any consumer (gspec, gside,
+scripts) can ask "does this pair amplify, and what is the product size" without
+adding an exonerate/ipcress dependency.
 
 Behaviour pinned here:
 
@@ -21,6 +22,7 @@ Behaviour pinned here:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, cast
 
@@ -306,6 +308,35 @@ def test_short_primer_bypasses_the_optional_scanner(
     assert len(result.amplicons) == 1
 
 
+def test_python_fallback_when_rust_extension_is_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import builtins
+    import importlib
+
+    module = importlib.import_module("gseek.ispcr")
+    monkeypatch.setattr(module, "_FAST_MODULE", None)
+    real_import = builtins.__import__
+
+    def blocked(name: str, *args: Any, **kwargs: Any) -> Any:
+        fromlist = args[2] if len(args) > 2 else kwargs.get("fromlist", ())
+        if name == "gseek._ispcr_fast" or (
+            name == "gseek" and isinstance(fromlist, (tuple, list)) and "_ispcr_fast" in fromlist
+        ):
+            raise ImportError("accelerator unavailable")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", blocked)
+    assert module.ispcr_backend() == "python"
+
+    genome = _genome(tmp_path, FWD + "A" * 120 + _rc(REV))
+    result = ispcr(
+        genome,
+        [PrimerPair("p", FWD, REV, min_size=100, max_size=300)],
+    )
+    assert len(result.amplicons) == 1
+
+
 def test_accelerator_matches_the_python_engine_when_installed(tmp_path: Path) -> None:
     """The optional Rust scanner is a performance knob, never a behaviour change."""
     import importlib
@@ -313,7 +344,10 @@ def test_accelerator_matches_the_python_engine_when_installed(tmp_path: Path) ->
     module = importlib.import_module("gseek.ispcr")
     assert hasattr(module, "ispcr_backend")
     if module.ispcr_backend() != "rust":
-        pytest.skip("optional Rust accelerator not installed")
+        message = "default gseek build must include the Rust ispcr accelerator"
+        if os.environ.get("GSEEK_REQUIRE_RUST_ISPCR") == "1":
+            pytest.fail(message)
+        pytest.skip(f"{message} (run outside a packaged build)")
     primers = [
         PrimerPair("p1", FWD, REV, min_size=100, max_size=400),
         PrimerPair("p2", FWD30, REV30, min_size=100, max_size=400),

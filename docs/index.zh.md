@@ -6,11 +6,11 @@
 
 `gseek` 把 BLAST+、minimap2、MUMmer4、KMA、BWA、mash、sourmash 与 skani
 统一到同一套 request/result 模型，提供内容寻址索引、无损 records 与可回放
-manifest。纯 Python 实现，零运行时依赖。
+manifest。零第三方运行时依赖，`ispcr` 内置 Rust 加速器。
 
 <span class="gseek-badge">Python ≥ 3.12</span>
 <span class="gseek-badge">8 个后端</span>
-<span class="gseek-badge">仅标准库</span>
+<span class="gseek-badge">Rust 加速 ispcr</span>
 <span class="gseek-badge">MIT</span>
 
 [快速开始](quickstart.zh.md){ .md-button .md-button--primary }
@@ -48,8 +48,8 @@ manifest。纯 Python 实现，零运行时依赖。
 
     ---
 
-    `gseek` 只使用 Python 标准库；外部比对工具保持独立，运行时发现，缺失时
-    给出可操作的错误提示。
+    核心只使用 Python 标准库，并内置 Rust `ispcr` 扫描器；外部比对工具保持
+    独立，运行时发现，缺失时给出可操作的错误提示。
 
 </div>
 

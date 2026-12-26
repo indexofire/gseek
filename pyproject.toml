@@ -1,6 +1,6 @@
 [build-system]
-requires = ["hatchling>=1.26"]
-build-backend = "hatchling.build"
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
 
 [project]
 name = "gseek"
@@ -67,24 +67,23 @@ Source = "https://github.com/indexofire/gseek"
 Issues = "https://github.com/indexofire/gseek/issues"
 Changelog = "https://github.com/indexofire/gseek/blob/main/CHANGELOG.md"
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/gseek"]
-
-[tool.hatch.build.targets.sdist]
+[tool.maturin]
+manifest-path = "rust/ispcr/Cargo.toml"
+module-name = "gseek._ispcr_fast"
+python-source = "src"
 include = [
-  "/src",
-  "/tests",
-  "/docs",
-  "/dev",
-  "/README.md",
-  "/LICENSE",
-  "/CHANGELOG.md",
-  "/CONTRIBUTING.md",
-  "/AGENTS.md",
-  "/.editorconfig",
-  "/.pre-commit-config.yaml",
-  "/.python-version",
-  "/pyproject.toml",
+  { path = "tests/**/*", format = "sdist" },
+  { path = "docs/**/*", format = "sdist" },
+  { path = "dev/**/*", format = "sdist" },
+  { path = "README.md", format = "sdist" },
+  { path = "README.zh.md", format = "sdist" },
+  { path = "LICENSE", format = "sdist" },
+  { path = "CHANGELOG.md", format = "sdist" },
+  { path = "CONTRIBUTING.md", format = "sdist" },
+  { path = "AGENTS.md", format = "sdist" },
+  { path = ".editorconfig", format = "sdist" },
+  { path = ".pre-commit-config.yaml", format = "sdist" },
+  { path = ".python-version", format = "sdist" },
 ]
 
 [tool.ruff]

@@ -63,7 +63,7 @@ consumer (gside / gspec / gmlst)
 pip install gseek==0.10.8
 ```
 
-源码开发：
+源码开发（需要 Rust 工具链构建内置 `ispcr` 扩展）：
 
 ```bash
 pip install -e ".[dev]"

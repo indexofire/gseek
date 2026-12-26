@@ -28,6 +28,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Default `ispcr` uses the bundled Rust scanner**: the main `gseek` wheel is
+  now a maturin mixed Rust/Python build that ships `gseek._ispcr_fast`; the
+  pure-Python engine remains the fallback when the extension is unavailable or
+  a short primer / seed budget is outside the scanner guarantee. Wheels are
+  platform/Python-tagged and source builds require a Rust toolchain. PyO3 was
+  upgraded to 0.30 so builds cover Python 3.12–3.14.
 - Internal runner setup shared between alignment, iterable alignment, and
   distance runs (probe/bind, effective request, workspace, plan execution),
   removing duplicated orchestration and a dead index-planning line.

@@ -24,6 +24,12 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - name: Ensure Rust toolchain
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          fi
       - name: Build and check
         run: |
           python -m pip install --upgrade pip

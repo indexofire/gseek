@@ -628,9 +628,10 @@ Schemas are versioned; breaking changes require a new schema string.
 ## 13. In-silico PCR
 
 `gseek.ispcr` answers the question an alignment cannot: *does this primer pair
-amplify, and what is the product size?* It is pure stdlib arithmetic on
-sequences — no external tool, no index, no subprocess — so any consumer can put
-PCR confirmation next to its alignments in the same result vocabulary.
+amplify, and what is the product size?* It runs in-process — no external tool,
+no index, no subprocess — using the bundled Rust scanner by default with a
+pure-Python fallback, so any consumer can put PCR confirmation next to its
+alignments in the same result vocabulary.
 
 ```python
 import gseek
@@ -654,7 +655,7 @@ assembly.fna  HS55_1  ctg3    1250   1583 334   0       0
 | Orientation | both strands are searched; coordinates are always on the forward strand, 0-based half-open |
 | Mismatches | counted per primer; `max_mismatches` is a run default a pair may override |
 | Indels | `max_edits` enables a gapped pass (edits = substitutions + insertions + deletions per primer site); it runs only when the substitution scan finds nothing, and `0` (default) keeps substitution-only matching |
-| Performance | pure stdlib; the optional `gseek-ispcr-fast` Rust wheel (`rust/ispcr`, q-gram index + banded edit distance) replaces the per-seed scans with one pass per contig: 7 pairs 263 → 20 ms per 1.7 Mb genome |
+| Performance | default build ships the bundled Rust scanner (`rust/ispcr`, q-gram index + banded edit distance), replacing per-seed scans with one pass per contig: 7 pairs 263 → 20 ms per 1.7 Mb genome. The pure-Python engine is the fallback when the extension is unavailable or a short primer / seed budget lies outside the scanner guarantee |
 | IUPAC | ambiguity codes in a primer match their expansion; an ambiguity code in the target is a mismatch, never a match |
 | Contigs | one contig per amplicon — products never span contigs |
 | Limits | seed-and-verify search; at most 4096 seed hits verified per seed, so a low-complexity target cannot blow up the runtime |
