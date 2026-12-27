@@ -51,13 +51,17 @@ PYTHONPATH=src .pixi/envs/default/bin/python3.12 -m pytest -m integration -q
 
 ```bash
 rm -rf dist
-uv build --out-dir dist
+uv build --config-setting "build-args=--compatibility manylinux_2_34" --out-dir dist
 ls -lh dist
 ```
 
 The wheel is platform/Python-tagged because it bundles the Rust `ispcr`
 scanner. It is built from the sdist, which catches missing files and
 build-backend mistakes. Source builds need a Rust toolchain (`cargo`).
+The PEP 517 maturin wrapper needs the explicit `build-args=--compatibility
+manylinux_2_34` config setting (the `[tool.maturin] compatibility` value alone
+is ignored by PEP 517 builds); otherwise the wheel gets a `linux_x86_64` tag
+that PyPI rejects.
 
 ## 4. Verify the artifacts
 

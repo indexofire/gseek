@@ -46,6 +46,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **PEP 517 manylinux wheels**: release and CI builds pass the maturin
+  `build-args=--compatibility manylinux_2_34` config setting, producing
+  PyPI-accepted `manylinux_2_34` wheels instead of rejected native `linux` tags.
 - **Bioconda distribution**: `gseek` is available from the `bioconda` channel;
   installation docs include `conda install -c bioconda gseek==0.10.9`, and the
   release checklist documents the maturin/Rust Bioconda recipe update flow.

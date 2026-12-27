@@ -71,6 +71,7 @@ Changelog = "https://github.com/indexofire/gseek/blob/main/CHANGELOG.md"
 manifest-path = "rust/ispcr/Cargo.toml"
 module-name = "gseek._ispcr_fast"
 python-source = "src"
+compatibility = "manylinux_2_34"
 include = [
   { path = "tests/**/*", format = "sdist" },
   { path = "docs/**/*", format = "sdist" },
