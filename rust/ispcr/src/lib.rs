@@ -61,16 +61,16 @@ impl QGramIndex {
         let mut heads = vec![-1i32; BUCKETS];
         let mut next = vec![-1i32; haystack.len().saturating_sub(Q - 1)];
         if haystack.len() >= Q {
-            for start in 0..=haystack.len() - Q {
+            for (start, slot) in next.iter_mut().enumerate().take(haystack.len() - Q + 1) {
                 if let Some(code) = encode_qmer(haystack, start) {
-                    next[start] = heads[code as usize];
+                    *slot = heads[code as usize];
                     heads[code as usize] = start as i32;
                 }
             }
         }
         let mut overloaded = false;
-        'outer: for bucket in 0..BUCKETS {
-            let mut position = heads[bucket];
+        'outer: for &head in &heads {
+            let mut position = head;
             let mut count = 0usize;
             while position >= 0 {
                 count += 1;
@@ -115,11 +115,9 @@ fn edit_distance(
     let mut previous: Vec<usize> = (0..=m).collect();
     let mut current = vec![0usize; m + 1];
     let mut ops: Vec<Vec<u8>> = vec![vec![0u8; m + 1]; n + 1];
-    for column in 0..=m {
-        ops[0][column] = 2; // insertion
-    }
-    for row in 1..=n {
-        ops[row][0] = 3; // deletion
+    ops[0].fill(2); // insertion
+    for row_ops in ops.iter_mut().skip(1) {
+        row_ops[0] = 3; // deletion
     }
     for row in 1..=n {
         current[0] = row;

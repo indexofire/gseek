@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- **`IspcrBatch` document fidelity and batch API**: batch JSON now records the
+  actual `max_mismatches`/`max_edits` and size overrides, effective per-pair
+  parameters, and distinct positive pair count (previously hard-coded the
+  default `max_mismatches=2` and summed positives across files).
+  `ispcr_many()` now accepts `max_edits`, `min_size`, and `max_size` like
+  `ispcr()`.
+- **Primer table hardening**: `read_primers()` streams TSV rows instead of
+  loading a duplicate line list, enforces 16 MiB / 10,000-pair caps, and maps
+  invalid UTF-8/CSV/JSON inputs to typed `UsageError`s with file context.
 - **Rust `ispcr` scanner accuracy parity**: differential testing against the
   Python engine found and fixed five mismatches — gapped candidate shifts now
   search both directions (`±max_edits`), hamming seed offsets are truly
@@ -37,6 +46,29 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **`ispcr/1` records the actual scanner engine**: `tool.engine` reports
+  `rust`, `python`, or `mixed` for a run (and the batch aggregate), making
+  fallback behavior auditable.
+- **Large modules split without public API changes**: `runner.py` →
+  `runner/{common,indexing,data,align,stream,distance}.py`; `index.py` →
+  `index/{core,leases,publish,gc,store}.py`; `provenance.py` →
+  `provenance/{hashing,json,refs,recipes,manifest}.py`; `cli.py` →
+  `cli/{parser,render,commands_core,commands_tools}.py`; `pairwise.py` →
+  `pairwise/{core,api}.py`; `io.py` → `io/{base,fasta,writers}.py`;
+  `adapters/base.py` → `base_helpers.py` + `sam_common.py` + `sam_parse.py`;
+  `adapters/blast.py` → `blast_{params,spec,parse}.py`; `executor.py` →
+  `capture.py` + `stream.py`. Each module is now below 350 lines.
+- **`ispcr` split into internal modules** (`gseek.ispcr.models`, `.batch`,
+  `.primers`, `.scanner`, `.accelerator`) while keeping the single
+  `gseek.ispcr` public API and bundled distribution; `src/gseek/ispcr.py`
+  shrank from ~1,000 lines to modules of ~320 lines or less. CI/packaging
+  checks now cover Rust formatting/clippy and primer-table safety limits.
+- **Rust quality gate and pixi toolchain**: `rust/ispcr` loop lints fixed;
+  CI now runs `cargo fmt --check` and `cargo clippy -D warnings` alongside
+  unit tests; `pixi.toml`/`pixi.lock` declare `rust>=1.75`.
+- **Docs and release verification**: release workflow smoke-installs the wheel
+  and asserts `ispcr_backend() == "rust"`; current-doc version references are
+  tested, stale status/security notes and `ispcr` module docs updated.
 - **Default `ispcr` uses the bundled Rust scanner**: the main `gseek` wheel is
   now a maturin mixed Rust/Python build that ships `gseek._ispcr_fast`; the
   pure-Python engine remains the fallback when the extension is unavailable or

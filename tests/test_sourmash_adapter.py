@@ -357,3 +357,84 @@ def test_parse_rejects_stream_input_explicitly(tmp_path: Path) -> None:
     )
     with pytest.raises(UnsupportedFeatureError, match="stream"):
         list(SourmashAdapter().parse_distance(ctx, iter(["similarity,md5"])))
+
+
+def test_plan_distance_rejects_unknown_mode_and_params(tmp_path: Path) -> None:
+    adapter = SourmashAdapter()
+    with pytest.raises(UnsupportedFeatureError, match="unknown sourmash mode"):
+        adapter.plan_distance(
+            DistanceRequest(
+                query=(_query(tmp_path),),
+                reference=(_targets(tmp_path),),
+                params={"mode": "explode"},
+            ),
+            _index(),
+            PlanContext(workspace=tmp_path / "work", index_dir=tmp_path),
+        )
+    with pytest.raises(UnsupportedFeatureError, match="unsupported sourmash parameters"):
+        adapter.plan_index(
+            IndexRequest(target=(_targets(tmp_path),), params={"bogus": 1}),
+            PlanContext(workspace=tmp_path / "work", index_dir=tmp_path),
+        )
+    with pytest.raises(UnsupportedFeatureError, match="threshold"):
+        adapter.plan_index(
+            IndexRequest(target=(_targets(tmp_path),), params={"threshold": 2.0}),
+            PlanContext(workspace=tmp_path / "work", index_dir=tmp_path),
+        )
+
+
+def test_parse_rejects_missing_columns_and_bad_headers(tmp_path: Path) -> None:
+    result = tmp_path / "matches.csv"
+    result.write_text("foo,bar\n1,2\n", encoding="utf-8")
+    request = DistanceRequest(query=(_query(tmp_path),), reference=(_targets(tmp_path),))
+    ctx = ParseContext(
+        request=request,  # type: ignore[arg-type]
+        plan=_plan(result=result),
+        workspace=tmp_path,
+        index=_index(),
+    )
+    with pytest.raises(ParseError, match="similarity/containment"):
+        list(SourmashAdapter().parse_distance(ctx))
+
+    result.write_text("similarity,md5\n0.5,aaaa\n", encoding="utf-8")
+    with pytest.raises(ParseError, match="identifier"):
+        list(SourmashAdapter().parse_distance(ctx))
+
+    result.write_text("\n", encoding="utf-8")
+    with pytest.raises(ParseError, match="similarity/containment"):
+        list(SourmashAdapter().parse_distance(ctx))
+
+
+def test_parse_gather_missing_file_and_malformed_rows(tmp_path: Path) -> None:
+    adapter = SourmashAdapter()
+    request = DistanceRequest(
+        query=(_query(tmp_path),),
+        reference=(_targets(tmp_path),),
+        params={"mode": "gather"},
+    )
+    missing_ctx = ParseContext(
+        request=request,  # type: ignore[arg-type]
+        plan=_plan(result=tmp_path / "missing.csv"),
+        workspace=tmp_path,
+        index=_index(),
+    )
+    assert list(adapter.parse_distance(missing_ctx)) == []
+
+    result = tmp_path / "gather.csv"
+    bad_ctx = ParseContext(
+        request=request,  # type: ignore[arg-type]
+        plan=_plan(result=result),
+        workspace=tmp_path,
+        index=_index(),
+    )
+    result.write_text("foo,bar\n1,2\n", encoding="utf-8")
+    with pytest.raises(ParseError, match="f_orig_query"):
+        list(adapter.parse_distance(bad_ctx))
+
+    result.write_text("f_orig_query,name\n0.5,ref\n", encoding="utf-8")
+    with pytest.raises(ParseError, match="identifier"):
+        list(adapter.parse_distance(bad_ctx))
+
+    result.write_text("f_orig_query,name,query_name\nnot-a-number,ref,query.fa\n", encoding="utf-8")
+    with pytest.raises(ParseError, match="f_orig_query"):
+        list(adapter.parse_distance(bad_ctx))

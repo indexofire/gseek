@@ -639,7 +639,9 @@ assembly.fna  HS55_1  ctg3    1250   1583 334   0       0
 `max_mismatches`、`max_edits`）或 `gseek.primers/1` JSON。结果文档为 `gseek.ispcr/1`：每个扩增子
 都带产物大小、两个引物位点与各自错配数，无需重跑即可复核；文档同时记录每对引物
 生效的 `max_mismatches`/`max_edits`，以及运行级尺寸覆盖
-（`min_size_override`/`max_size_override`）。
+（`min_size_override`/`max_size_override`）；`tool.engine` 记录实际使用的扫描器
+（`rust`、`python`，部分引物回退时为 `mixed`）。引物文件以 UTF-8 解码，上限为
+16 MiB 和 10,000 对引物。
 
 ## 14. 双序列比对
 

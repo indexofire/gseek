@@ -666,7 +666,10 @@ Primer tables are TSV (`name`, `forward`, `reverse`, optional `min_size`,
 `gseek.ispcr/1`; every amplicon carries its product size, both primer sites and
 each primer's mismatch count, so a call can be audited without re-running. The
 document also records each pair's effective `max_mismatches`/`max_edits` and any
-run-wide size overrides (`min_size_override`/`max_size_override`).
+run-wide size overrides (`min_size_override`/`max_size_override`); `tool.engine`
+records the scanner actually used (`rust`, `python`, or `mixed` when some
+patterns fell back). Primer files are capped at 16 MiB and 10,000 pairs,
+decoded as UTF-8.
 
 
 ## 14. Pairwise alignment

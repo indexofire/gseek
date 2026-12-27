@@ -333,3 +333,89 @@ def test_with_tool_paths_preserves_user_bindings() -> None:
     executor = Executor(tool_paths={"fake-tool": "/custom/fake-tool"})
     bound = executor.with_tool_paths({"fake-tool": "/usr/bin/fake-tool"})
     assert bound.tool_paths["fake-tool"] == _Path("/custom/fake-tool")
+
+
+def test_hash_cache_path_uses_cache_root(monkeypatch, tmp_path: Path) -> None:
+    from gseek.execution.tools import _default_hash_cache_path
+
+    monkeypatch.setenv("GSEEK_CACHE_DIR", str(tmp_path / "cache"))
+    assert _default_hash_cache_path() == tmp_path / "cache" / "tool-hashes.json"
+
+
+def test_tool_probe_to_tool_ref_defaults() -> None:
+    from gseek.execution.tools import ToolProbe
+
+    ref = ToolProbe(name="x", path=None, version="").to_tool_ref()
+    assert ref.version == "unknown"
+    assert ref.path is None
+
+
+def test_hash_cache_hit_avoids_rehashing(tmp_path: Path, monkeypatch) -> None:
+    import gseek.execution.tools as tools
+
+    tool = _fake_tool(tmp_path / "fake-tool", "1.0.0")
+    cache = tmp_path / "cache.json"
+    requirement = ToolRequirement(
+        "fake-tool",
+        version_args=("--version",),
+        version_pattern=r"fake-tool\s+(\d+)\.(\d+)\.(\d+)",
+    )
+    first = ToolResolver(
+        overrides={"fake-tool": tool},
+        hash_tools=True,
+        hash_cache_path=cache,
+    ).probe(requirement, strict=False)
+    assert first.ok and first.sha256 and cache.is_file()
+
+    def fail(path: Path, **kwargs: object) -> str:
+        raise AssertionError(f"cache should have avoided hashing {path}")
+
+    monkeypatch.setattr(tools, "sha256_file", fail)
+    second = ToolResolver(
+        overrides={"fake-tool": tool},
+        hash_tools=True,
+        hash_cache_path=cache,
+    ).probe(requirement, strict=False)
+    assert second.ok and second.sha256 == first.sha256
+
+
+def test_hash_cache_ignores_malformed_records(tmp_path: Path) -> None:
+    from gseek.execution.tools import _parse_version
+
+    cache = tmp_path / "bad.json"
+    cache.write_text('{"binaries": {"x": {"size": true, "sha256": "bad"}}}', encoding="utf-8")
+    resolver = ToolResolver(hash_tools=True, hash_cache_path=cache)
+    assert resolver._load_hash_cache() == {}
+    assert _parse_version("no digits", r"(\\d+)\\.(\\d+)\\.(\\d+)") is None
+    assert _parse_version("v1.2.3", None) == "1.2.3"
+
+
+def test_probe_parse_failure_strict_and_cache_reraises(tmp_path: Path) -> None:
+    requirement = ToolRequirement(
+        binary=sys.executable,
+        version_args=("-c", "print('no version here')"),
+        version_pattern=r"(\\d+)\\.(\\d+)\\.(\\d+)",
+    )
+    resolver = ToolResolver()
+    probe = resolver.probe(requirement, strict=False)
+    assert not probe.ok
+    with pytest.raises(ToolVersionError):
+        resolver.probe(requirement, strict=True)
+
+
+def test_probe_execution_failure_is_typed(monkeypatch) -> None:
+    requirement = ToolRequirement(
+        binary=sys.executable,
+        version_args=("-c", "pass"),
+        version_pattern=r"(\\d+)",
+    )
+    resolver = ToolResolver()
+    monkeypatch.setattr(
+        resolver.executor,
+        "run",
+        lambda plan: (_ for _ in ()).throw(ExecutionError("boom", argv=plan.argv)),
+    )
+    probe = resolver.probe(requirement, strict=False)
+    assert not probe.ok
+    with pytest.raises(ToolVersionError):
+        resolver.probe(requirement, strict=True)

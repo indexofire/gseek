@@ -100,6 +100,7 @@ def test_distance_external_reference_flag(monkeypatch, capsys) -> None:
     from types import SimpleNamespace
 
     import gseek.cli as cli
+    import gseek.cli.commands_core as cli_commands
 
     captured = {}
 
@@ -107,7 +108,7 @@ def test_distance_external_reference_flag(monkeypatch, capsys) -> None:
         captured.update(kwargs)
         return SimpleNamespace(to_dict=lambda **_: {"schema": "gseek.distance/1"})
 
-    monkeypatch.setattr(cli, "distance", fake_distance)
+    monkeypatch.setattr(cli_commands, "distance", fake_distance)
     rc = cli.main(
         [
             "distance",

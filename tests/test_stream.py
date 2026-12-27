@@ -35,8 +35,8 @@ def test_iter_align_skips_hashes_when_no_index_is_needed(
     def fail(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("iter_align must not prepare refs")
 
-    monkeypatch.setattr("gseek.runner._prepare_queries", fail)
-    monkeypatch.setattr("gseek.runner._prepare_targets", fail)
+    monkeypatch.setattr("gseek.runner.data._prepare_queries", fail)
+    monkeypatch.setattr("gseek.runner.data._prepare_targets", fail)
     records = list(
         iter_align(
             query=query,

@@ -1,10 +1,10 @@
 # gseek security model
 
-This document is gseek's threat model. Security scans and reviewers start from it. It was written from the code (as of 0.10.5). Until the maintainers say otherwise, **every attacker below is in scope** and nothing is ruled out or accepted as risk. Edit sections 5, 7 and 8 as those decisions are made.
+This document is gseek's threat model. Security scans and reviewers start from it. It was written from the code (as of 0.10.8). Until the maintainers say otherwise, **every attacker below is in scope** and nothing is ruled out or accepted as risk. Edit sections 5, 7 and 8 as those decisions are made.
 
 ## 1. System overview and trust boundaries
 
-gseek is a zero-runtime-dependency Python library (`src/gseek`) and CLI (`gseek`). It wraps external DNA alignment and distance tools (BLAST+, minimap2, MUMmer4, KMA, BWA, mash, sourmash, skani, sylph) and in-silico PCR (`ispcr`, with an optional Rust accelerator in `rust/ispcr`). It runs inside the caller's process, under the caller's OS account. Nothing is deployed and there is no network listener. Its consumers are gside, gspec, gmlst, and through them bacmap, which has a Web/MCP console.
+gseek is a zero-runtime-dependency Python library (`src/gseek`) and CLI (`gseek`). It wraps external DNA alignment and distance tools (BLAST+, minimap2, MUMmer4, KMA, BWA, mash, sourmash, skani, sylph) and in-silico PCR (`ispcr`, bundled with a Rust accelerator in `rust/ispcr` and a Python fallback). It runs inside the caller's process, under the caller's OS account. Nothing is deployed and there is no network listener. Its consumers are gside, gspec, gmlst, and through them bacmap, which has a Web/MCP console.
 
 Trust boundaries:
 - **Caller → gseek API/CLI**: request params, input paths, manifest paths, primer tables, output paths.
@@ -24,7 +24,7 @@ Trust boundaries:
 | Index cache | `index.py` | content-addressed index store, locks/leases, staging/publish, gc, symlink checks, 0700/0600 modes |
 | Provenance & Replay | `provenance.py`, `replay.py`, `model/run.py` | manifest read/write/verify, hashing, replay re-planning, `--strict-paths` |
 | Input parsing | `io.py`, `model/*` | FASTA/FASTQ/decompression with a size cap (64x / `GSEEK_MAX_DECOMPRESSED_BYTES`) |
-| ispcr | `ispcr.py`, `rust/ispcr` | primer table parsing, site scanning, optional native accelerator |
+| ispcr | `ispcr/*`, `rust/ispcr` | primer table parsing (16 MiB / 10k pair caps), site scanning, bundled native accelerator + Python fallback |
 
 ## 3. Entry points and who can reach them
 

@@ -37,6 +37,9 @@ PYTHONPATH=src .pixi/envs/default/bin/python3.12 -m pytest --cov=gseek -q
 .pixi/envs/default/bin/ruff format --check src tests
 PYTHONPATH=src .pixi/envs/default/bin/python3.12 -m pyright \
   --pythonpath .pixi/envs/default/bin/python3.12
+cargo fmt --all --manifest-path rust/ispcr/Cargo.toml -- --check
+cargo clippy --release --locked --all-targets --manifest-path rust/ispcr/Cargo.toml -- -D warnings
+cargo test --release --locked --manifest-path rust/ispcr/Cargo.toml
 ```
 
 With external tools on `PATH`:
@@ -68,6 +71,7 @@ uv pip install --python /tmp/gseek-release-venv/bin/python dist/gseek-X.Y.Z-*.wh
 /tmp/gseek-release-venv/bin/gseek --version
 /tmp/gseek-release-venv/bin/gseek backends --json
 /tmp/gseek-release-venv/bin/gseek --help
+/tmp/gseek-release-venv/bin/python -c "import gseek; assert gseek.ispcr_backend() == 'rust'"
 ```
 
 Also install the sdist in a second venv. Check `py.typed`, `LICENSE`, `METADATA`

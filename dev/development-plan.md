@@ -18,7 +18,7 @@
 
 首版范围是 **BLAST+（核酸）与 minimap2** 的完整纵切，随后补 KMA、MUMmer4、BWA、mash/sourmash。计划总工期约 7–10 周（单人，含迁移缓冲）。
 
-### 1.1 当前实现状态（2026-10-22）
+### 1.1 当前实现状态（2026-12-26）
 
 | 项目 | 状态 |
 | --- | --- |
@@ -35,11 +35,12 @@
 | M2 适配器：KMA / MUMmer4 | **适配器级完成**（真实工具集成测试通过） |
 | M3 适配器：BWA/mash/sourmash | **适配器级完成**（真实工具集成测试通过） |
 | M4 适配器：蛋白 BLAST/sourmash gather/skani/replay | **完成**（真实工具集成测试通过） |
-| 消费者 parity 迁移（gmlst/gspec/gside） | 进行中：gside 分支已完成；gmlst/gspec 未开始（P1/P2） |
-| 测试 | 325 个单元/契约 + 36 个集成；覆盖率 88%；ruff + pyright 全绿 |
+| 消费者 parity 迁移（gmlst/gspec/gside） | 进行中：gside/gspec 已有 parity 测试；gmlst 待迁移（P1/P2） |
+| 测试 | 全量 pytest 已超过 1000 项；覆盖率约 91%；ruff/pyright/cargo fmt/clippy/test 全绿 |
 
 当前包可以被 `import gseek`、安装，并已通过 8 个后端跑通真实工具，已实现 `replay`；
-0.10.0 已发布 PyPI（质量加固批次：空结果/资源回收/失败审计/任务门禁）。下一步是 gmlst/gspec parity。
+0.10.8 已发布 PyPI，默认 `pip install gseek` 内置 Rust `ispcr` 加速器，
+Python 引擎作为缺失扩展或边界场景的回退。
 
 ## 2. 背景与问题
 
@@ -809,7 +810,7 @@ docs = ["mkdocs>=1.6", "mkdocs-material>=9"]
 | --- | --- | --- |
 | 格式/静态检查 | ruff | `E,F,I,UP,B,SIM,C4,RET,RUF`；line-length 100 |
 | 类型 | pyright standard（M1 起对 `src` 收紧到 strict） | 0 error |
-| 单测 | pytest | 通过；M0 基线 ≥ 85%（当前 88%），M1 起目标 ≥ 90%（待补测试） |
+| 单测 | pytest | 通过；全量覆盖率约 91%，核心模块继续补分支测试 |
 | 集成 | pytest -m integration | 有工具的环境全过；无工具自动 skip |
 | 文档 | mkdocs build | 0 warning |
 | 打包 | `python -m build` + `twine check` | 通过 |

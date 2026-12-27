@@ -287,7 +287,7 @@ def test_short_primer_bypasses_the_optional_scanner(
 ) -> None:
     import importlib
 
-    module = importlib.import_module("gseek.ispcr")
+    importlib.import_module("gseek.ispcr")
 
     class ExplodingScanner:
         def __init__(self, haystack: bytes) -> None:
@@ -297,7 +297,10 @@ def test_short_primer_bypasses_the_optional_scanner(
             raise AssertionError("short primers must use the full Python sweep")
 
     fake = type("FakeModule", (), {"SiteScanner": ExplodingScanner})()
-    monkeypatch.setattr(module, "_FAST_MODULE", fake)
+    import importlib
+
+    accelerator = importlib.import_module("gseek.ispcr.accelerator")
+    monkeypatch.setattr(accelerator, "_FAST_MODULE", fake)
     forward = "ACGTA"
     reverse = "TGCAT"
     genome = _genome(tmp_path, forward + "A" * 50 + _rc(reverse))
@@ -309,13 +312,25 @@ def test_short_primer_bypasses_the_optional_scanner(
     assert len(result.amplicons) == 1
 
 
-def test_overlapping_seed_window_still_finds_a_mismatched_primer(
-    tmp_path: Path,
-) -> None:
+def _require_rust_backend() -> Any:
     import importlib
 
     module = importlib.import_module("gseek.ispcr")
-    assert module.ispcr_backend() == "rust"
+    if module.ispcr_backend() != "rust":
+        message = (
+            "Rust ispcr extension is not available; build it with "
+            "`uv pip install -e .` (or set GSEEK_REQUIRE_RUST_ISPCR=1 to require it)"
+        )
+        if os.environ.get("GSEEK_REQUIRE_RUST_ISPCR") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    return module
+
+
+def test_overlapping_seed_window_still_finds_a_mismatched_primer(
+    tmp_path: Path,
+) -> None:
+    _require_rust_backend()
     primer = "TCGACTTAGCCGGGTAC"  # 17 nt: two disjoint 8 nt seeds at 0 and 9
     mutated = primer[:5] + "A" + primer[6:]  # mismatch inside the first seed
     genome = _write(
@@ -332,35 +347,30 @@ def test_overlapping_seed_window_still_finds_a_mismatched_primer(
 
 
 def test_low_complexity_target_falls_back_to_the_capped_python_sweep() -> None:
-    import importlib
-
-    module = importlib.import_module("gseek.ispcr")
-    assert module.ispcr_backend() == "rust"
+    module = _require_rust_backend()
     assert module._fast_scanner(b"A" * 5000) is None
     assert module._fast_scanner(b"A" * 100) is not None
 
 
 def test_short_target_with_a_deleted_primer_base_is_found() -> None:
-    import importlib
-
-    module = importlib.import_module("gseek.ispcr")
-    assert module.ispcr_backend() == "rust"
+    _require_rust_backend()
     primer = "ACGTTGCAGATCCGTAAGCTTGACCGTAGCTAG"
     haystack = (primer[:3] + primer[4:]).encode()  # deletion leaves 32 < 33 nt
-    fast = module._FAST_MODULE
+    import importlib
+
+    accelerator = importlib.import_module("gseek.ispcr.accelerator")
+    scanner_module = importlib.import_module("gseek.ispcr.scanner")
+    fast = accelerator._FAST_MODULE
     scanner = fast.SiteScanner(haystack) if fast else None
-    rust = module._all_sites(haystack, primer, 0, 1, scanner)
-    python = module._all_sites(haystack, primer, 0, 1, None)
+    rust = scanner_module._all_sites(haystack, primer, 0, 1, scanner)
+    python = scanner_module._all_sites(haystack, primer, 0, 1, None)
     assert rust == python
 
 
 def test_iupac_primer_that_passes_the_seed_threshold_stays_exact(
     tmp_path: Path,
 ) -> None:
-    import importlib
-
-    module = importlib.import_module("gseek.ispcr")
-    assert module.ispcr_backend() == "rust"
+    _require_rust_backend()
     primer = "ACGTTGCAGATCCGTAAGCTTGACCGTAGCTAG"
     degenerate = primer[:2] + "R" + primer[3:]  # R matches the target's G
     genome = _write(
@@ -379,10 +389,7 @@ def test_iupac_primer_that_passes_the_seed_threshold_stays_exact(
 def test_rust_scanner_finds_an_insertion_near_the_primer_start(
     tmp_path: Path,
 ) -> None:
-    import importlib
-
-    module = importlib.import_module("gseek.ispcr")
-    assert module.ispcr_backend() == "rust"
+    _require_rust_backend()
     primer = "ACGTTGCAGATCCGTAAGCTTGACCGTAGCTAG"
     inserted = primer[:4] + "T" + primer[4:]
     genome = _write(
@@ -407,11 +414,11 @@ def test_rust_scanner_finds_an_insertion_near_the_primer_start(
 
 
 def test_rust_reverse_complement_matches_python_iupac_and_case() -> None:
+    _require_rust_backend()
     import importlib
 
-    module = importlib.import_module("gseek.ispcr")
-    assert module.ispcr_backend() == "rust"
-    fast = module._FAST_MODULE
+    accelerator = importlib.import_module("gseek.ispcr.accelerator")
+    fast = accelerator._FAST_MODULE
     for sequence in (FWD, "acgtACGT", "ACGTRYSWKMBDHVN", "acgtryswkmbdhvn"):
         native = fast.SiteScanner.reverse_complement(sequence.encode()).decode()
         assert native == reverse_complement(sequence)
@@ -424,7 +431,8 @@ def test_python_fallback_when_rust_extension_is_unavailable(
     import importlib
 
     module = importlib.import_module("gseek.ispcr")
-    monkeypatch.setattr(module, "_FAST_MODULE", None)
+    accelerator = importlib.import_module("gseek.ispcr.accelerator")
+    monkeypatch.setattr(accelerator, "_FAST_MODULE", None)
     real_import = builtins.__import__
 
     def blocked(name: str, *args: Any, **kwargs: Any) -> Any:
@@ -470,12 +478,13 @@ def test_accelerator_matches_the_python_engine_when_installed(tmp_path: Path) ->
         for i in range(3)
     ]
 
-    mutable = cast(Any, module)
+    accelerator_module = importlib.import_module("gseek.ispcr.accelerator")
+    accelerator = cast(Any, accelerator_module)
 
     def collect(force_python: bool) -> dict[str, set[tuple[object, ...]]]:
-        saved = mutable._FAST_MODULE
+        saved = accelerator._FAST_MODULE
         if force_python:
-            mutable._FAST_MODULE = False
+            accelerator._FAST_MODULE = False
         try:
             return {
                 genome.name: {
@@ -494,7 +503,7 @@ def test_accelerator_matches_the_python_engine_when_installed(tmp_path: Path) ->
                 for genome in genomes
             }
         finally:
-            mutable._FAST_MODULE = saved
+            accelerator._FAST_MODULE = saved
 
     accelerated = collect(force_python=False)
     plain = collect(force_python=True)
@@ -612,7 +621,7 @@ def test_read_primers_rejects_malformed_json_and_non_object_entries(tmp_path: Pa
 
 
 def test_scanner_covers_uses_the_rust_eight_nt_seed_width() -> None:
-    from gseek.ispcr import _scanner_covers
+    from gseek.ispcr.accelerator import _scanner_covers
 
     primer = "ACGT" * 5  # 20 nt: two 8 nt seeds, not three 6 nt seeds
     assert not _scanner_covers(primer, 2, 0)
@@ -621,3 +630,169 @@ def test_scanner_covers_uses_the_rust_eight_nt_seed_width() -> None:
     assert _scanner_covers(longer, 2, 2)
     assert _scanner_covers(longer, 3, 0)
     assert not _scanner_covers(longer, 4, 0)
+
+
+def test_ispcr_many_document_records_batch_params_and_distinct_positive_pairs(
+    tmp_path: Path,
+) -> None:
+    from gseek.ispcr import ispcr_many
+
+    genome1 = _write(tmp_path / "g1.fna", f">a\n{FWD}{'A' * 100}{_rc(REV)}\n")
+    genome2 = _write(tmp_path / "g2.fna", f">b\n{FWD}{'C' * 100}{_rc(REV)}\n")
+    pair = PrimerPair("p", FWD, REV, min_size=20, max_size=20_000)
+    batch = ispcr_many(
+        [genome1, genome2],
+        [pair],
+        max_mismatches=3,
+        max_edits=1,
+        min_size=100,
+        max_size=500,
+    )
+    document = batch.to_document()
+    assert document["params"] == {
+        "max_mismatches": 3,
+        "max_edits": 1,
+        "min_size": 20,
+        "max_size": 20_000,
+        "min_size_override": 100,
+        "max_size_override": 500,
+    }
+    assert document["primers"] == [
+        {
+            "name": "p",
+            "forward": FWD,
+            "reverse": REV,
+            "min_size": 20,
+            "max_size": 20_000,
+            "max_mismatches": 3,
+            "max_edits": 1,
+        }
+    ]
+    assert document["summary"] == {"pairs_tested": 1, "pairs_positive": 1}
+
+
+def test_read_primers_rejects_oversized_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    primer_module = importlib.import_module("gseek.ispcr.primers")
+    path = _write(tmp_path / "big.tsv", f"name\tforward\treverse\np\t{FWD}\t{REV}\n")
+    monkeypatch.setattr(primer_module, "_MAX_PRIMER_FILE_BYTES", 16, raising=False)
+    with pytest.raises(UsageError, match="exceeds"):
+        read_primers(path)
+
+
+def test_read_primers_rejects_too_many_pairs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    primer_module = importlib.import_module("gseek.ispcr.primers")
+    rows = "\n".join(f"p{i}\t{FWD}\t{REV}" for i in range(3))
+    path = _write(tmp_path / "many.tsv", f"name\tforward\treverse\n{rows}\n")
+    monkeypatch.setattr(primer_module, "_MAX_PRIMER_PAIRS", 2, raising=False)
+    with pytest.raises(UsageError, match="too many"):
+        read_primers(path)
+
+
+def test_read_primers_rejects_non_utf8_files(tmp_path: Path) -> None:
+    path = tmp_path / "bad.tsv"
+    path.write_bytes(b"name\tforward\treverse\np\t\xff\xfe\tACGT\n")
+    with pytest.raises(UsageError, match="UTF-8"):
+        read_primers(path)
+
+
+def test_read_primers_rejects_invalid_json_shapes_and_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    primer_module = importlib.import_module("gseek.ispcr.primers")
+    with pytest.raises(UsageError, match="JSON object"):
+        read_primers(_write(tmp_path / "array.json", "[]"))
+    with pytest.raises(UsageError, match="schema"):
+        read_primers(_write(tmp_path / "schema.json", json.dumps({"schema": "bad", "primers": []})))
+    with pytest.raises(UsageError, match="no primers"):
+        read_primers(_write(tmp_path / "empty.json", json.dumps({"primers": []})))
+    with pytest.raises(UsageError, match="lacks"):
+        read_primers(
+            _write(
+                tmp_path / "missing.json",
+                json.dumps({"primers": [{"name": "p", "forward": FWD}]}),
+            )
+        )
+    with pytest.raises(UsageError, match="boolean"):
+        read_primers(
+            _write(
+                tmp_path / "bool.json",
+                json.dumps(
+                    {
+                        "primers": [
+                            {
+                                "name": "p",
+                                "forward": FWD,
+                                "reverse": REV,
+                                "max_mismatches": True,
+                            }
+                        ]
+                    }
+                ),
+            )
+        )
+    with pytest.raises(UsageError, match="non-integer"):
+        read_primers(
+            _write(
+                tmp_path / "text.json",
+                json.dumps(
+                    {
+                        "primers": [
+                            {
+                                "name": "p",
+                                "forward": FWD,
+                                "reverse": REV,
+                                "max_edits": "many",
+                            }
+                        ]
+                    }
+                ),
+            )
+        )
+    monkeypatch.setattr(primer_module, "_MAX_PRIMER_PAIRS", 1)
+    with pytest.raises(UsageError, match="too many"):
+        read_primers(
+            _write(
+                tmp_path / "too-many.json",
+                json.dumps(
+                    {
+                        "primers": [
+                            {"name": "p1", "forward": FWD, "reverse": REV},
+                            {"name": "p2", "forward": FWD, "reverse": REV},
+                        ]
+                    }
+                ),
+            )
+        )
+
+
+def test_read_primers_rejects_malformed_tsv_headers_and_blank_files(tmp_path: Path) -> None:
+    with pytest.raises(UsageError, match="no data rows"):
+        read_primers(_write(tmp_path / "blank.tsv", "\n\n"))
+    with pytest.raises(UsageError, match="lacks column"):
+        read_primers(_write(tmp_path / "bad-header.tsv", "name\tforward\np\tACGT\n"))
+
+
+def test_result_document_records_the_engine_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _require_rust_backend()
+    import importlib
+
+    accelerator = importlib.import_module("gseek.ispcr.accelerator")
+    forward = "ACGT" * 8
+    reverse = "TTTTGGGGCCCCAAAATTTTGGGGCCCCAAAA"
+    genome = _write(tmp_path / "g.fna", f">ctg\n{forward}{'A' * 100}{_rc(reverse)}\n")
+    pair = PrimerPair("p", forward, reverse, min_size=100, max_size=300)
+    assert ispcr(genome, [pair]).to_document()["tool"]["engine"] == "rust"
+    monkeypatch.setattr(accelerator, "_FAST_MODULE", False)
+    assert ispcr(genome, [pair]).to_document()["tool"]["engine"] == "python"

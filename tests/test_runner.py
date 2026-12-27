@@ -394,10 +394,10 @@ def test_distance_record_manifest_false_skips_result_hash(
     fasta_pair, tmp_path: Path, monkeypatch
 ) -> None:
     query, target = fasta_pair
-    import gseek.runner as runner
+    import gseek.runner.distance as runner_distance
 
     monkeypatch.setattr(
-        runner,
+        runner_distance,
         "distance_result_hash",
         lambda records: (_ for _ in ()).throw(AssertionError("hash should be skipped")),
     )

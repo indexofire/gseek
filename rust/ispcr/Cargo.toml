@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 description = "Optional in-silico PCR site scanner for gseek (q-gram index + bit-parallel edit distance)"
 license = "MIT"
+repository = "https://github.com/indexofire/gseek"
 publish = false
 
 [lib]

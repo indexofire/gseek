@@ -40,3 +40,22 @@ def test_rust_ispcr_extension_is_part_of_the_default_build() -> None:
     manifest = _ROOT / maturin["manifest-path"]
     assert manifest.is_file()
     assert manifest == _ROOT / "rust" / "ispcr" / "Cargo.toml"
+
+
+def test_current_docs_reference_the_current_version() -> None:
+    import gseek
+
+    current = gseek.__version__
+    version_token = re.compile(r"\b0\.\d+\.\d+\b")
+    paths = [
+        _ROOT / "README.md",
+        _ROOT / "README.zh.md",
+        *_ROOT.joinpath("docs").glob("*.md"),
+    ]
+    stale = [
+        f"{path.relative_to(_ROOT)}: {match.group(0)}"
+        for path in paths
+        for match in version_token.finditer(path.read_text(encoding="utf-8"))
+        if match.group(0) != current
+    ]
+    assert not stale, "outdated gseek version references:\n" + "\n".join(stale)
