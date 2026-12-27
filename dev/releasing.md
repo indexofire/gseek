@@ -22,8 +22,7 @@ commit or paste a token.
 - [ ] `src/gseek/version.py` → `__version__`
 - [ ] `pixi.toml` → `[workspace].version`
 - [ ] `tests/test_project_identity.py` expected version
-- [ ] `docs/api.md` version references
-- [ ] `README.md` status line
+- [ ] all documentation version references (`docs/`, `README.md`, `README.zh.md`, `SECURITY_MODEL.md`)
 - [ ] `CHANGELOG.md`: move `Unreleased` to `## [X.Y.Z] - YYYY-MM-DD`
 
 ## 2. Gate
@@ -129,7 +128,35 @@ unset UV_PUBLISH_TOKEN
 Do not re-upload an existing version; PyPI rejects duplicate filenames. Bump the
 version instead.
 
-## 6. Verify from PyPI
+## 6. Bioconda release
+
+The Bioconda recipe lives in `bioconda/bioconda-recipes` at
+`recipes/gseek/meta.yaml` (plus a `build.sh` since 0.10.9 builds the bundled Rust
+`ispcr` extension). Publish to PyPI first, then use the published sdist URL and
+SHA-256 from PyPI (do not use a local build's sdist hash blindly):
+
+```bash
+curl -s https://pypi.org/pypi/gseek/{{X.Y.Z}}/json | \
+  python3 -c 'import json,sys; d=json.load(sys.stdin); u=[f for f in d["urls"] if f["packagetype"]=="sdist"][0]; print(u["url"], u["digests"]["sha256"])'
+```
+
+Recipe requirements for a maturin/Rust release:
+
+- `build:` must not use `noarch: python`; use `skip: true  # [py < 312]` and
+  `run_exports`.
+- `requirements.build` needs `{{ compiler('c') }}`, `{{ compiler('cxx') }}`,
+  `{{ compiler('rust') }}`, `{{ stdlib('c') }}`.
+- `requirements.host` needs `python >=3.12`, `pip`, and `maturin >=1.7,<2`.
+- `build.sh` runs `maturin build --release --locked --strip --interpreter
+  "${PYTHON}"` and installs the resulting wheel with `pip install --no-deps
+  --no-build-isolation`.
+- Test must cover `import gseek`, `gseek --version`, `gseek --help`, and
+  `gseek.ispcr_backend() == "rust"`.
+- Sync `indexofire/bioconda-recipes`, update the recipe on a branch, and open
+  a PR to `bioconda/bioconda-recipes`; wait for the Bioconda bot/CI build and
+  verify with `conda search -c bioconda gseek` and a clean install.
+
+## 7. Verify from PyPI
 
 ```bash
 curl -s https://pypi.org/pypi/gseek/json | \
@@ -141,7 +168,7 @@ uv pip install --python /tmp/gseek-pypi-venv/bin/python gseek==X.Y.Z
 /tmp/gseek-pypi-venv/bin/gseek --version
 ```
 
-## 7. Tag and downstream
+## 8. Tag and downstream
 
 ```bash
 git tag -a vX.Y.Z -m "gseek X.Y.Z"

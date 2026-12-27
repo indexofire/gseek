@@ -92,7 +92,9 @@ and `gseek.testing` (golden-fixture provenance and declarative parity checks).
 ## Install
 
 ```bash
-pip install gseek==0.10.8
+pip install gseek==0.10.9
+# or from Bioconda
+conda install -c bioconda gseek==0.10.9
 gseek --version
 gseek doctor
 gseek backends --json

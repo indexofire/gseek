@@ -20,13 +20,16 @@ conda install -c bioconda blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobe
 
 ## 2. 安装
 
-可以选择 PyPI 发布的 0.10.8、本地构建的 wheel，或源码开发模式：
+可以选择 PyPI 发布的 0.10.9、本地构建的 wheel，或源码开发模式：
 
 ```bash
-pip install gseek==0.10.8
+pip install gseek==0.10.9
+
+# 或从 Bioconda 安装
+conda install -c bioconda gseek==0.10.9
 
 # 或安装本地构建的 wheel
-uv pip install dist/gseek-0.10.8-*.whl
+uv pip install dist/gseek-0.10.9-*.whl
 
 # 或从源码运行
 pip install -e ".[dev]"
@@ -36,7 +39,7 @@ export PYTHONPATH=/path/to/gseek/src
 确认安装：
 
 ```bash
-gseek --version          # gseek 0.10.8
+gseek --version          # gseek 0.10.9
 gseek backends           # 能力矩阵，15 个后端
 gseek doctor             # 检查外部工具；缺失时返回 1
 ```

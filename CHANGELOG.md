@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.10.9] - 2026-12-27
 
 ### Fixed
 
@@ -46,6 +46,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Bioconda distribution**: `gseek` is available from the `bioconda` channel;
+  installation docs include `conda install -c bioconda gseek==0.10.9`, and the
+  release checklist documents the maturin/Rust Bioconda recipe update flow.
 - **Documentation refreshed for current capabilities**: README, docs home,
   quickstart, CLI/API/tutorial references (English and Chinese) now list all
   15 backends, BWA-MEM2, DIAMOND, fastANI, sylph, in-silico PCR, pairwise

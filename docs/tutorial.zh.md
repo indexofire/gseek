@@ -28,7 +28,9 @@ parity 校验的 `gseek.testing`。
 需要 Python **3.12+**：
 
 ```bash
-pip install gseek==0.10.8
+pip install gseek==0.10.9
+# 或从 Bioconda 安装
+conda install -c bioconda gseek==0.10.9
 ```
 
 外部工具不是 Python 依赖，按需安装：

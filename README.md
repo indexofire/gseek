@@ -1,6 +1,7 @@
 # gseek
 
 [![PyPI](https://img.shields.io/pypi/v/gseek.svg)](https://pypi.org/project/gseek/)
+[![Bioconda](https://img.shields.io/conda/v/bioconda/gseek.svg)](https://anaconda.org/bioconda/gseek)
 [![CI](https://github.com/indexofire/gseek/actions/workflows/ci.yml/badge.svg)](https://github.com/indexofire/gseek/actions)
 [![Python](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
 
@@ -49,7 +50,7 @@ and lets the consumer apply thresholds and business rules.
 
 ## Status
 
-`0.10.8`; Python `>=3.12`; runtime dependencies: **none**.
+`0.10.9`; Python `>=3.12`; runtime dependencies: **none**.
 
 | Backend | Input | Operations | Index |
 | --- | --- | --- | --- |
@@ -76,7 +77,9 @@ one is missing or too old.
 ## Installation
 
 ```bash
-pip install gseek==0.10.8
+pip install gseek==0.10.9
+# or from Bioconda
+conda install -c bioconda gseek==0.10.9
 ```
 
 From source (requires a Rust toolchain for the bundled `ispcr` extension):

@@ -87,7 +87,9 @@ provenance 与声明式 parity 比较）。
 ## 安装
 
 ```bash
-pip install gseek==0.10.8
+pip install gseek==0.10.9
+# 或从 Bioconda 安装
+conda install -c bioconda gseek==0.10.9
 gseek --version
 gseek doctor
 gseek backends --json

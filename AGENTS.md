@@ -1,82 +1,101 @@
 # AGENTS.md
 
-本文件面向在本仓库工作的 AI agent 与人类贡献者。它定义**不可协商的工程约定**。开始任何任务前，先读：
+This file is for AI agents and human contributors working in this repository.
+It defines **non-negotiable engineering contracts**. Before starting any task,
+read:
 
 1. `README.md`
 2. `docs/api.md`
 3. `dev/development-plan.md`
 4. `dev/adapter-matrix.md`
 5. `dev/compatibility.md`
-6. `dev/decisions/` 下的 ADR
+6. ADRs under `dev/decisions/`
 
-## 1. 项目身份
+## 1. Project Identity
 
-| 项 | 值 |
+| Item | Value |
 | --- | --- |
-| 项目名 | **gseek** |
-| 导入包 | `gseek` |
-| PyPI 分发名 | `gseek` |
+| Project name | **gseek** |
+| Import package | `gseek` |
+| PyPI distribution | `gseek` |
 | CLI | `gseek` |
 | Python | `>=3.12` |
-| 运行时依赖 | **零**（stdlib only） |
-| 原项目名 | `gcore`（因 PyPI 名称被 Gcore 占用，2026-10-22 更名） |
+| Runtime dependencies | **Zero** (stdlib only; optional Rust extension bundled in wheels) |
+| Former project name | `gcore` (renamed on 2026-10-22 because the PyPI name was taken by Gcore) |
 
-不要在新增代码、文档、schema、环境变量中重新引入 `gcore`。更名细节见 `dev/decisions/0002-project-rename.md`。
+Do not reintroduce `gcore` in new code, documentation, schemas, or environment
+variables. See `dev/decisions/0002-project-rename.md` for rename details.
 
-## 2. 当前状态
+## 2. Current Status
 
-- M0 基座 + M1/M2/M3/M4 适配器完成：结果模型、执行层、索引缓存、manifest、Runner、API、CLI。
-- `gseek backends` 现在包含 **blast**、**minimap2**、**kma**、**mummer**、**bwa**、**mash**、**sourmash**、**skani**；真实工具集成测试通过。
-- BLAST 支持核酸与蛋白任务；mash 支持 dist/screen；sourmash 支持 search/gather；`gseek replay` 已实现。
-- 消费者迁移/parity（gside/gspec/gmlst）与 1.0 发布尚未完成。
+- M0 foundation and M1/M2/M3/M4 adapters are implemented: result models,
+  execution layer, index cache, manifests, runner, API, and CLI.
+- `gseek backends` currently includes **15 built-in backends**:
+  **blast**, **minimap2**, **kma**, **mummer**, **bwa**, **bwa-mem2**,
+  **bowtie2**, **strobealign**, **minibwa**, **diamond**, **fastani**,
+  **mash**, **sourmash**, **skani**, and **sylph**; real-tool integration tests
+  are implemented.
+- BLAST supports nucleotide and protein tasks; mash supports dist/screen;
+  sourmash supports search/gather; `gseek replay` is implemented.
+- In-process `gseek.ispcr` (bundled Rust scanner with Python fallback),
+  `gseek.pairwise`, and `gseek.testing` parity tooling are implemented.
+- Consumer migration/parity (gside/gspec/gmlst) and the 1.0 release are not
+  complete yet.
 
-## 3. TDD 是强制流程
+## 3. TDD Is Mandatory
 
-**没有失败的测试，不写生产代码。**
+**No failing test, no production code.**
 
 ### 3.1 Red-Green-Refactor
 
-每个行为变更按以下顺序：
+Every behavior change follows this order:
 
-1. **Red**：先写一个最小测试，表达期望行为。
-   - 新功能：`tests/test_<area>.py::test_<behavior>`
-   - Bug 修复：先写复现该 bug 的回归测试
-   - 重命名/重构：先写“新契约”测试（例如 `tests/test_project_identity.py`）
-2. **确认失败**：运行该测试，确认失败原因是“行为缺失”，不是拼写/导入/夹具错误。
+1. **Red**: first write a minimal test expressing the expected behavior.
+   - New feature: `tests/test_<area>.py::test_<behavior>`
+   - Bug fix: first write a regression test reproducing the bug
+   - Rename/refactor: first write a "new contract" test (for example
+     `tests/test_project_identity.py`)
+2. **Confirm the failure**: run the test and confirm it fails because the
+   behavior is missing, not because of a typo/import/fixture error.
    ```bash
    pixi run test tests/test_area.py::test_behavior
    ```
-   如果测试因为错误原因失败，先修测试。
-3. **Green**：写**最少**的生产代码让该测试通过。不要顺手实现未测试的功能。
-4. **确认通过**：只跑目标测试 + 相关模块测试。
-5. **Refactor**：在测试全绿的前提下重构，保持行为不变。
-6. **全量门禁**：
+   If the test fails for the wrong reason, fix the test first.
+3. **Green**: write the **minimum** production code needed to make the test
+   pass. Do not implement untested functionality along the way.
+4. **Confirm green**: run only the target test plus related module tests.
+5. **Refactor**: refactor with all tests green while preserving behavior.
+6. **Full gate**:
    ```bash
    pixi run check
    ```
-   必须同时通过 `ruff`、`pyright`、全部 `pytest`。
+   Must pass `ruff`, `pyright`, and all `pytest` tests together.
 
-### 3.2 例外
+### 3.2 Exceptions
 
-- 纯文档、注释、README、ADR：不需要生产代码测试，但必须更新相关文档链接。
-- 纯配置（CI、pixi、pre-commit）：如果影响构建/测试行为，先加一个验证命令或测试。
-- 纯格式化：可以在测试绿的前提下直接执行，随后跑全量门禁。
+- Pure documentation, comments, READMEs, and ADRs: no production-code tests
+  required, but related documentation links must be updated.
+- Pure configuration (CI, pixi, pre-commit): if it affects build/test
+  behavior, add a verification command or test first.
+- Pure formatting: may run directly with tests green, then run the full gate.
 
-### 3.3 适配器开发的 TDD 顺序
+### 3.3 TDD Order for Adapter Development
 
-实现一个适配器时，测试顺序固定：
+When implementing an adapter, the test order is fixed:
 
-1. `BackendSpec` 能力/工具/版本约束测试。
-2. 命令规划测试（argv、cwd、env、输出路径、超时）。
-3. 解析器 golden 测试（真实输出 fixture，含反向、gapped、空结果、CRLF）。
-4. 坐标/identity/coverage 归一化测试。
-5. 索引 key / artifacts 测试。
-6. 集成测试（`@pytest.mark.integration`，无工具时 skip）。
-7. 消费者 parity 测试（gmlst/gspec/gside 的现有 golden）。
+1. `BackendSpec` capability/tool/version constraint tests.
+2. Command planning tests (argv, cwd, env, output paths, timeouts).
+3. Parser golden tests (real output fixture, including reverse strand,
+   gapped cases, empty results, CRLF).
+4. Coordinate/identity/coverage normalization tests.
+5. Index key / artifacts tests.
+6. Integration tests (`@pytest.mark.integration`, skip when tools are absent).
+7. Consumer parity tests (existing gmlst/gspec/gside golden fixtures).
 
-只写命令规划、不写解析，或只写解析、不写错误路径，都不算完成。
+Only writing command planning without parsing, or only writing parsing without
+error paths, does not count as complete.
 
-## 4. 架构边界
+## 4. Architecture Boundaries
 
 ```text
 api → runner → adapters → execution / index / io / model
@@ -84,125 +103,165 @@ api → runner → adapters → execution / index / io / model
                   └→ capabilities / errors
 ```
 
-必须遵守：
+Must follow:
 
-1. **只有 `execution.py` 启动子进程。** 适配器不得直接 `subprocess`。
-2. **适配器是纯规划器/解析器。** `plan_index`/`plan_align` 返回命令；`parse_align` 返回记录。
-3. **不做业务结论。** 不实现 allele calling、ST 查找、物种规则、抗性判定。
-4. **不丢原始记录。** 归并是显式视图（`best_per_query_target`、`deduplicate_intervals` 等）。
-5. **坐标统一。** 0-based half-open、正向序列坐标、strand 单独字段。
-6. **identity/coverage 带来源。** 保留 `identity_method`、原始 `NM`/`nmatch`/`alen`。
-7. **索引内容寻址。** 不用 mtime；key 包含 adapter 版本、语义参数、target 内容哈希、工具版本。
-8. **默认确定性。** 无 shell、绝对路径、`LC_ALL=C`、稳定排序。
-9. **零运行时依赖。** 新增第三方库必须先有 ADR；可选功能放 extras。
-10. **schema 版本化。** `gseek.alignment/1`、`gseek.run/1` 等；破坏性变更升版本。
+1. **Only `execution/` starts subprocesses.** Adapters must not call
+   `subprocess` directly.
+2. **Adapters are pure planners/parsers.** `plan_index`/`plan_align` return
+   commands; `parse_align` returns records.
+3. **No business conclusions.** Do not implement allele calling, ST lookup,
+   species rules, or resistance determination.
+4. **Do not drop original records.** Merging is an explicit view
+   (`best_per_query_target`, `deduplicate_intervals`, etc.).
+5. **Unified coordinates.** 0-based half-open, forward-sequence coordinates,
+   strand as a separate field.
+6. **Identity/coverage carry provenance.** Keep `identity_method` and raw
+   `NM`/`nmatch`/`alen`.
+7. **Content-addressed indexes.** Do not use mtime; the key includes adapter
+   version, semantic parameters, target content hash, and tool versions.
+8. **Deterministic by default.** No shell, absolute paths, `LC_ALL=C`, stable
+   ordering.
+9. **Zero runtime dependencies.** New third-party libraries require an ADR
+   first; optional features go in extras.
+10. **Versioned schemas.** `gseek.alignment/1`, `gseek.run/1`, etc.; breaking
+    changes bump the schema version.
 
-## 5. MUMmer 版本决策
+## 5. MUMmer Version Decision
 
-**目标：MUMmer 4.x，不是 MUMmer 3。**
+**Target: MUMmer 4.x, not MUMmer 3.**
 
-依据：
+Rationale:
 
-- `gmlst` 的 pixi 依赖为 `mummer4 = ">=4.0"`。
-- 当前测试环境 conda 包：`mummer4-4.0.1-pl5321h9948957_0`。
-- `nucmer --version` 与 `mummer --version` 均输出 `4.0.1`。
-- `show-coords -rcl -T` 的 MUMmer4 输出为 13 列（`[TAGS]` 表头 + 两个 tag 列）。
+- `gmlst`'s pixi dependency is `mummer4 = ">=4.0"`.
+- Current test environment conda package: `mummer4-4.0.1-pl5321h9948957_0`.
+- Both `nucmer --version` and `mummer --version` output `4.0.1`.
+- MUMmer4 `show-coords -rcl -T` outputs 13 columns (`[TAGS]` header plus two
+  tag columns).
 
-适配器要求：
+Adapter requirements:
 
-- `ToolRequirement(binary="nucmer", version_args=("--version",), min_version=(4, 0, 0))`。
-- 使用 `nucmer` + `show-coords -rcl -T`，不依赖 MUMmer3 的旧参数/输出。
-- MUMmer3 不在 1.0 范围内；如需支持，新增独立适配器与 ADR，不要在同一解析器里猜版本。
-- 反向命中用 `S2 > E2` 判断，不能硬编码 `+`。
+- `ToolRequirement(binary="nucmer", version_args=("--version",), min_version=(4, 0, 0))`.
+- Use `nucmer` + `show-coords -rcl -T`; do not depend on legacy MUMmer3
+  arguments/output.
+- MUMmer3 is out of scope for 1.0; if support is required, add a separate
+  adapter and ADR instead of guessing versions in the same parser.
+- Detect reverse hits with `S2 > E2`; do not hardcode `+`.
 
-决策记录：`dev/decisions/0001-mummer4.md`。
+Decision record: `dev/decisions/0001-mummer4.md`.
 
-## 6. 代码规范
+## 6. Code Standards
 
-- 行宽 100；`ruff` 规则 `E,W,F,I,UP,B,C4,SIM,RET,RUF`；`ruff format`。
-- 类型：`pyright` standard 必须 0 error；新增核心模块尽量使用精确类型，避免 `Any`。
-- 公共 API 必须有 docstring 与 `__all__`。
-- 单文件建议 ≤ 350 行；超过时按职责拆分。
-- 使用 `pathlib.Path`，不要拼字符串路径。
-- 异常使用 `gseek.errors` 的类型化错误；不要抛裸 `RuntimeError`。
-- 测试使用 `tmp_path`；单元测试不得依赖网络或外部二进制。
-- 需要外部工具的测试标记 `@pytest.mark.integration`，无工具时 `pytest.skip`。
+- Line width 100; `ruff` rules `E,W,F,I,UP,B,C4,SIM,RET,RUF`; `ruff format`.
+- Typing: `pyright` standard mode must report 0 errors; prefer precise types
+  for new core modules and avoid `Any`.
+- Public APIs must have docstrings and `__all__`.
+- Keep files around or below 350 lines when practical; split by
+  responsibility when larger.
+- Use `pathlib.Path`; do not concatenate string paths.
+- Raise typed errors from `gseek.errors`; do not raise bare `RuntimeError`.
+- Tests use `tmp_path`; unit tests must not depend on the network or external
+  binaries.
+- Tests requiring external tools use `@pytest.mark.integration` and
+  `pytest.skip` when tools are absent.
 
-## 7. 目录约定
+## 7. Directory Conventions
 
 ```text
 src/gseek/
-├── api.py             # 便捷入口
-├── adapter.py         # 请求/计划/协议
-├── capabilities.py    # 能力声明
-├── execution.py       # 唯一子进程层
-├── index.py           # 内容寻址索引
-├── io.py              # FASTA/FASTQ
-├── model/             # 结果与 manifest
-├── provenance.py      # hash/recipe/manifest
-├── registry.py        # 适配器注册
-├── runner.py          # 编排
-├── adapters/          # M1–M3 + M4 protein/gather/skani
-└── cli.py
+├── api.py             # Convenience API
+├── adapter.py         # Requests/plans/protocols
+├── capabilities.py    # Capability declarations
+├── execution/         # Only subprocess layer (executor, capture, stream, tools, workspace)
+├── index/             # Content-addressed index (core, leases, publish, gc, store)
+├── io/                # FASTA/FASTQ I/O
+├── ispcr/             # In-silico PCR (models, batch, primers, scanner, accelerator)
+├── pairwise/          # Pairwise alignment (core, api)
+├── model/             # Result and manifest models
+├── provenance/        # Hashing/JSON/refs/recipes/manifest
+├── registry.py        # Adapter registry
+├── runner/            # Orchestration (common, indexing, data, align, stream, distance)
+├── adapters/          # Built-in alignment/distance adapters
+├── cli/               # CLI parser/render/commands
+├── testing.py         # Parity and golden-fixture tooling
+└── compat.py          # Consumer legacy/gseek/shadow switch
 tests/
-├── test_*.py          # 单元/契约
-├── fixtures/          # 真实输出（后续）
-├── parity/            # 消费者 parity（后续）
-└── integration/       # 外部工具（M1–M4 已加入）
+├── test_*.py          # Unit/contract tests
+├── fixtures/          # Real tool output fixtures
+├── parity/            # Consumer parity fixtures/tests
+└── integration/       # External-tool integration tests
+rust/ispcr/            # Bundled Rust accelerator for ispcr
 docs/
-└── api.md             # 公共 API 参考（用户/适配器作者）
+└── api.md             # Public API reference (users/adapter authors)
 dev/
 ├── development-plan.md
 ├── adapter-matrix.md
 ├── compatibility.md
 ├── research.md
-└── decisions/         # ADR
+└── decisions/         # ADRs
 ```
 
-## 8. 验证命令
+## 8. Verification Commands
 
 ```bash
-pixi install                 # 首次
-pixi run test                # 全量单测
-pixi run test-cov            # 覆盖率（fail_under=85）
+pixi install                 # First-time setup
+pixi run test                # Full unit/contract test suite
+pixi run test-cov            # Coverage (fail_under=85)
 pixi run lint                # ruff check + format --check
 pixi run typecheck           # pyright
 pixi run check               # lint + typecheck + test
-pixi run pre-commit          # 全部 pre-commit hook
-pixi run test tests/test_x.py::test_y   # 目标测试
+pixi run pre-commit          # All pre-commit hooks
+pixi run test tests/test_x.py::test_y   # Target test
 ```
 
-提交前必须：
+Rust accelerator checks:
 
-- [ ] 先有失败测试（Red），并确认失败原因。
-- [ ] 目标测试通过（Green）。
-- [ ] `pixi run check` 全绿。
-- [ ] 新行为有测试；bug 有回归测试。
-- [ ] 文档/ADR/CHANGELOG 按需更新。
-- [ ] 没有提交 `dist/`、`.pixi/`、`.scratch/`、缓存或临时文件。
+```bash
+cargo fmt --all --manifest-path rust/ispcr/Cargo.toml -- --check
+cargo clippy --release --locked --all-targets --manifest-path rust/ispcr/Cargo.toml -- -D warnings
+cargo test --release --locked --manifest-path rust/ispcr/Cargo.toml
+```
 
-## 9. 安全与可复现
+Before committing:
 
-- 永不使用 `shell=True`；argv 列表逐项传入。
-- replay **不执行 manifest 中的任意 argv**；只按 adapter 重新规划。
-- manifest 不记录密钥；环境变量只记录 allowlist。
-- 所有输出路径必须位于 workspace 或 index staging 内。
-- 不静默吞掉解析错误；错误必须带文件/行号/后端。
-- 外部工具缺失/版本过旧必须给出可操作提示。
+- [ ] There was a failing test first (Red), and the failure reason was
+      confirmed.
+- [ ] The target tests pass (Green).
+- [ ] `pixi run check` is fully green.
+- [ ] New behavior has tests; bugs have regression tests.
+- [ ] Documentation/ADR/CHANGELOG are updated as appropriate.
+- [ ] No `dist/`, `.pixi/`, `.scratch/`, cache, or temporary files are
+      committed.
 
-## 10. 版本号变更（强制确认）
+## 9. Security and Reproducibility
 
-**未经用户明确确认，不得修改 gseek 的版本号。** 这包括
-`pyproject.toml`、`src/gseek/version.py`、`pixi.toml`、版本测试、文档中的
-版本字符串，以及创建 Release/tag。
+- Never use `shell=True`; pass argv elements individually.
+- Replay **does not execute arbitrary argv from the manifest**; it re-plans
+  through the adapter.
+- Manifests do not record secrets; environment variables are allowlisted only.
+- All output paths must remain inside the workspace or index staging.
+- Never silently swallow parse errors; errors must include file/line/backend
+  context.
+- Missing or outdated external tools must produce actionable hints.
 
-功能、修复、重构完成后可以提出建议版本号，但必须停下等待确认；不要在同一
-步里自动升版本。依赖方（gside/gspec 等）的 `gseek` pin 也只能在版本号确认
-后同步调整。
+## 10. Version Changes (Mandatory Confirmation)
 
-## 11. 提交与发布
+**Do not change gseek's version without explicit user confirmation.** This
+includes `pyproject.toml`, `src/gseek/version.py`, `pixi.toml`, version tests,
+version strings in documentation, and creating a Release/tag.
 
-- 提交信息用英文、祈使句、短标题；正文说明测试与行为。
-- PR 必须包含：行为说明、测试说明、验证命令、文档影响。
-- 版本遵循 SemVer；1.0 前 API 可调整，但 schema 变更必须记录。
-- 发布前：更新 `CHANGELOG.md`、`src/gseek/version.py`、跑 `pixi run check`、构建 wheel/sdist 并在干净环境安装验证。
+After features, fixes, or refactors, you may suggest a version number, but you
+must stop and wait for confirmation; do not bump the version automatically in
+the same step. Dependent projects' (gside/gspec, etc.) `gseek` pins may only be
+updated after the version is confirmed.
+
+## 11. Commits and Releases
+
+- Commit messages use English, imperative mood, and a short subject; the body
+  describes tests and behavior.
+- PRs must include: behavior description, test description, verification
+  commands, and documentation impact.
+- Versions follow SemVer; API may change before 1.0, but schema changes must
+  be recorded.
+- Before release: update `CHANGELOG.md` and `src/gseek/version.py`, run
+  `pixi run check`, build wheel/sdist, and verify installation in a clean
+  environment.

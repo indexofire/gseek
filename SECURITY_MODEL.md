@@ -1,6 +1,6 @@
 # gseek security model
 
-This document is gseek's threat model. Security scans and reviewers start from it. It was written from the code (as of 0.10.8). Until the maintainers say otherwise, **every attacker below is in scope** and nothing is ruled out or accepted as risk. Edit sections 5, 7 and 8 as those decisions are made.
+This document is gseek's threat model. Security scans and reviewers start from it. It was written from the code (as of 0.10.9). Until the maintainers say otherwise, **every attacker below is in scope** and nothing is ruled out or accepted as risk. Edit sections 5, 7 and 8 as those decisions are made.
 
 ## 1. System overview and trust boundaries
 

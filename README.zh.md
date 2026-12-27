@@ -1,6 +1,7 @@
 # gseek
 
 [![PyPI](https://img.shields.io/pypi/v/gseek.svg)](https://pypi.org/project/gseek/)
+[![Bioconda](https://img.shields.io/conda/v/bioconda/gseek.svg)](https://anaconda.org/bioconda/gseek)
 [![CI](https://github.com/indexofire/gseek/actions/workflows/ci.yml/badge.svg)](https://github.com/indexofire/gseek/actions)
 [![Python](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
 
@@ -39,7 +40,7 @@ consumer (gside / gspec / gmlst)
 
 ## 状态
 
-`0.10.8`；Python `>=3.12`；运行时依赖：**无**。
+`0.10.9`；Python `>=3.12`；运行时依赖：**无**。
 
 | 后端 | 输入 | 操作 | 索引 |
 | --- | --- | --- | --- |
@@ -64,7 +65,9 @@ consumer (gside / gspec / gmlst)
 ## 安装
 
 ```bash
-pip install gseek==0.10.8
+pip install gseek==0.10.9
+# 或从 Bioconda 安装
+conda install -c bioconda gseek==0.10.9
 ```
 
 源码开发（需要 Rust 工具链构建内置 `ispcr` 扩展）：

@@ -21,13 +21,16 @@ conda install -c bioconda blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobe
 
 ## 2. Install
 
-PyPI release 0.10.8, a locally built wheel, or a source checkout:
+PyPI release 0.10.9, a locally built wheel, or a source checkout:
 
 ```bash
-pip install gseek==0.10.8
+pip install gseek==0.10.9
+
+# or install from Bioconda
+conda install -c bioconda gseek==0.10.9
 
 # or install the locally built wheel
-uv pip install dist/gseek-0.10.8-*.whl
+uv pip install dist/gseek-0.10.9-*.whl
 
 # or run from a source checkout
 pip install -e ".[dev]"
@@ -37,7 +40,7 @@ export PYTHONPATH=/path/to/gseek/src
 Verify:
 
 ```bash
-gseek --version          # gseek 0.10.8
+gseek --version          # gseek 0.10.9
 gseek backends           # capability matrix, 15 backends
 gseek doctor             # external tool probe; exits 1 if a tool is missing
 ```

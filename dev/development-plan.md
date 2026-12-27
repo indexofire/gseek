@@ -39,7 +39,7 @@
 | 测试 | 全量 pytest 已超过 1000 项；覆盖率约 91%；ruff/pyright/cargo fmt/clippy/test 全绿 |
 
 当前包可以被 `import gseek`、安装，并已通过 15 个内置后端跑通真实工具，已实现 `replay`、`ispcr`、`pairwise` 与 `testing`；
-0.10.8 已发布 PyPI，默认 `pip install gseek` 内置 Rust `ispcr` 加速器，
+0.10.9 已发布 PyPI 与 Bioconda，默认安装内置 Rust `ispcr` 加速器，
 Python 引擎作为缺失扩展或边界场景的回退。
 
 ## 2. 背景与问题
