@@ -11,9 +11,9 @@
 - 外部工具按需安装，不随 Python 包分发：
 
 ```bash
-pixi add blast minimap2 mummer4 kma bwa mash sourmash skani
+pixi add blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobealign minibwa diamond fastani mash sourmash skani sylph
 # 或
-conda install -c bioconda blast minimap2 mummer4 kma bwa mash sourmash skani
+conda install -c bioconda blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobealign minibwa diamond fastani mash sourmash skani sylph
 ```
 
 `gseek` 自身零运行时依赖。
@@ -37,7 +37,7 @@ export PYTHONPATH=/path/to/gseek/src
 
 ```bash
 gseek --version          # gseek 0.10.8
-gseek backends           # 能力矩阵，8 个后端
+gseek backends           # 能力矩阵，15 个后端
 gseek doctor             # 检查外部工具；缺失时返回 1
 ```
 
@@ -132,7 +132,32 @@ gseek distance \
 `sourmash` 与 `skani` 的使用方式相同；参见 [API 参考](api.zh.md#24-gseekdistance)
 与 [CLI 参考](cli.zh.md#distance)。
 
-## 6. 校验与重放
+## 6. 无外部工具操作：ispcr 与 pairwise
+
+电子 PCR 默认使用内置 Rust 扫描器；需要时回退到纯 Python 引擎：
+
+```python
+pairs = gseek.read_primers(Path("primers.tsv"))
+pcr = gseek.ispcr(Path("assembly.fna"), pairs, max_mismatches=2, max_edits=1)
+print(pcr.pairs, pcr.amplicons[0].size, pcr.to_document()["tool"]["engine"])
+```
+
+```bash
+gseek ispcr -p primers.tsv -q assembly.fna --max-mismatches 2 --max-edits 1 -f tsv
+```
+
+双序列比对是纯 Python 运算，不需要外部工具、索引或子进程：
+
+```python
+hit = gseek.pairwise_align("ACGTTGCA", "TTTTACGTTGCAGGGG", mode="infix", max_edits=1)
+print(hit.distance, hit.alignments[0].tags["cigar"])
+```
+
+```bash
+gseek pairwise -q ACGTTGCA -t TTTTACGTTGCAGGGG -m infix -f json
+```
+
+## 7. 校验与重放
 
 ```bash
 gseek verify runs/sample.manifest.json
@@ -143,7 +168,7 @@ gseek replay runs/sample.manifest.json --check --json
 - `replay` 按 manifest 重新规划，并可比较新的 `result_hash`；不一致返回 `6`。
 - replay **不会执行 manifest 里的 argv**；它让适配器重新规划。
 
-## 7. 出错时
+## 8. 出错时
 
 默认错误是 stderr 上的一行 `gseek.error/1` JSON：
 
@@ -160,7 +185,7 @@ gseek --error-format text align --backend blast --query q.fna --target t.fna
 库调用方捕获 `gseek.GseekError`，读取 `code`、`context`、`hint` 与 `exit_code`。
 详见 [错误模型](errors.zh.md)。
 
-## 8. 下一步
+## 9. 下一步
 
 - [CLI 参考](cli.zh.md)：JSON 输出、退出码、自动化约定。
 - [API 参考](api.zh.md)：结果模型、适配器协议、索引与 schema。

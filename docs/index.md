@@ -2,15 +2,16 @@
 
 # gseek
 
-**One reproducible alignment layer for eight DNA tools.**
+**One reproducible layer for 15 DNA tools, in-silico PCR, and pairwise alignment.**
 
-`gseek` turns BLAST+, minimap2, MUMmer4, KMA, BWA, mash, sourmash, and skani
-into one request/result model — with content-addressed indexes, lossless
-records, and replayable run manifests. It has zero third-party runtime
-dependencies, with a bundled Rust accelerator for `ispcr`.
+`gseek` turns BLAST+, minimap2, MUMmer4, KMA, BWA, BWA-MEM2, Bowtie 2,
+strobealign, minibwa, DIAMOND, fastANI, mash, sourmash, skani, and sylph into
+one request/result model — with content-addressed indexes, lossless records,
+replayable run manifests, bundled Rust-accelerated in-silico PCR, and in-process
+pairwise alignment. It has zero third-party runtime dependencies.
 
 <span class="gseek-badge">Python ≥ 3.12</span>
-<span class="gseek-badge">8 backends</span>
+<span class="gseek-badge">15 backends</span>
 <span class="gseek-badge">Rust-accelerated ispcr</span>
 <span class="gseek-badge">MIT</span>
 
@@ -64,6 +65,10 @@ dependencies, with a bundled Rust accelerator for `ispcr`.
 *Consumers share one API; adapters only plan commands and parse output;
 biological rules stay in the consumer.*
 
+Beyond external backends, gseek ships in-process `gseek.ispcr` (bundled Rust
+scanner, Python fallback), `gseek.pairwise` (global / infix / local alignment),
+and `gseek.testing` (golden-fixture provenance and declarative parity checks).
+
 ## Backends
 
 | Backend | Input | Index | Operations |
@@ -72,10 +77,17 @@ biological rules stay in the consumer.*
 | `minimap2` | FASTA / FASTQ / paired | target | alignment |
 | `kma` | FASTA / FASTQ / paired | target | alignment |
 | `mummer` | FASTA | none | alignment (MUMmer 4) |
-| `bwa` | FASTA / FASTQ / paired | target | alignment |
+| `bwa` | FASTA / FASTQ / paired | target | alignment (SAM) |
+| `bwa-mem2` | FASTA / FASTQ / paired | target | alignment (SAM) |
+| `bowtie2` | FASTA / FASTQ / paired | target | alignment (SAM) |
+| `strobealign` | FASTA / FASTQ / paired | target (optional) | alignment (SAM) |
+| `minibwa` | FASTA / FASTQ / paired | target | alignment (SAM) |
+| `diamond` | FASTA | target | alignment (outfmt 6) |
+| `fastani` | FASTA / FASTQ | none | ANI distance |
 | `mash` | FASTA / FASTQ | sketch | distance / screen |
-| `sourmash` | FASTA / FASTQ | sketch | search / gather |
+| `sourmash` | FASTA / FASTQ | sketch | distance / search / gather |
 | `skani` | FASTA | sketch | ANI distance |
+| `sylph` | FASTQ / paired | none (external DB) | ANI / containment distance |
 
 ## Install
 

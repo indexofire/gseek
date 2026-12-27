@@ -9,7 +9,7 @@
 
 ## 0. Status
 
-M0 foundation and M1–M4 adapters are implemented.
+M0 foundation and M1–M4 adapters are implemented, with 15 built-in backends plus in-process `ispcr`, `pairwise`, and `testing` tooling.
 
 | Backend | Input | Index | Operations |
 | --- | --- | --- | --- |
@@ -17,13 +17,17 @@ M0 foundation and M1–M4 adapters are implemented.
 | `minimap2` | FASTA / FASTQ / paired | target | alignment |
 | `kma` | FASTA / FASTQ / paired | target | alignment |
 | `mummer` | FASTA | none | alignment (MUMmer 4) |
-| `bwa` | FASTA / FASTQ / paired | target | alignment |
-| `bowtie2` | FASTA / FASTQ / paired | target | alignment |
+| `bwa` | FASTA / FASTQ / paired | target | alignment (SAM) |
+| `bwa-mem2` | FASTA / FASTQ / paired | target | alignment (SAM) |
+| `bowtie2` | FASTA / FASTQ / paired | target | alignment (SAM) |
 | `strobealign` | FASTA / FASTQ / paired | target (optional) | alignment (SAM) |
 | `minibwa` | FASTA / FASTQ / paired | target | alignment (SAM) |
+| `diamond` | FASTA | target | alignment (outfmt 6) |
+| `fastani` | FASTA / FASTQ | none | ANI distance |
 | `mash` | FASTA / FASTQ | sketch | distance / screen |
 | `sourmash` | FASTA / FASTQ | sketch | search / gather |
 | `skani` | FASTA | sketch | ANI distance |
+| `sylph` | FASTQ / paired | none (external DB) | ANI / containment distance |
 
 All symbols below are importable from the top-level package:
 
@@ -141,12 +145,16 @@ Backend notes:
 | `kma` | requires a target index; no coordinates; depth only for FASTQ |
 | `mummer` | FASTA only; MUMmer 4.x; no persistent index |
 | `bwa` | requires a target index; SAM/CIGAR; secondary skipped by default |
+| `bwa-mem2` | BWA-MEM2 variant (same CLI/SAM surface, own index namespace); requires a target index; paired; secondary skipped by default |
 | `bowtie2` | requires a target index; SAM; paired `-1/-2`; presets |
+| `diamond` | DIAMOND protein/DNA search; FASTA; target database; outfmt 6; blastp/blastx tasks |
 | `strobealign` | short reads; SAM; on-the-fly unless `read_length` is given (then cached `.sti`); `profile="noisy"` or `read_length`; `mcs`, `max_secondary`; secondary skipped by default |
 | `minibwa` | requires a reusable FM-index (`.mbw` + `.l2b`); SAM; paired; presets `adap`/`sr`/`lr`; `eqx`, bounded secondary; primary-only by default |
+| `fastani` | alignment-free ANI; FASTA/FASTQ; no persistent index; reports pairs ≥80% ANI; `-o` is required |
 | `mash` | default `dist`; `params={"mode":"screen"}` for read screening |
 | `sourmash` | one query file per call; `containment` toggles semantics |
 | `skani` | FASTA only; sketch database; returns ANI + aligned fraction |
+| `sylph` | FASTQ (paired supported); ANI/containment against external `.syldb`/`.syl2db` database; no index |
 
 ### 2.2 `gseek.iter_align`
 

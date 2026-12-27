@@ -12,9 +12,9 @@ Goal: run one alignment and produce a manifest that can be verified and replayed
 - External tools installed separately:
 
 ```bash
-pixi add blast minimap2 mummer4 kma bwa mash sourmash skani
+pixi add blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobealign minibwa diamond fastani mash sourmash skani sylph
 # or
-conda install -c bioconda blast minimap2 mummer4 kma bwa mash sourmash skani
+conda install -c bioconda blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobealign minibwa diamond fastani mash sourmash skani sylph
 ```
 
 `gseek` itself has no third-party runtime dependencies.
@@ -38,7 +38,7 @@ Verify:
 
 ```bash
 gseek --version          # gseek 0.10.8
-gseek backends           # capability matrix, 8 backends
+gseek backends           # capability matrix, 15 backends
 gseek doctor             # external tool probe; exits 1 if a tool is missing
 ```
 
@@ -134,7 +134,33 @@ gseek distance \
 `sourmash` and `skani` follow the same pattern; see the
 [API reference](api.md#24-gseekdistance) and [CLI reference](cli.md#distance).
 
-## 6. Verify and replay
+## 6. No-tool operations: ispcr and pairwise
+
+In-silico PCR uses the bundled Rust scanner by default and falls back to the
+pure-Python engine when needed:
+
+```python
+pairs = gseek.read_primers(Path("primers.tsv"))
+pcr = gseek.ispcr(Path("assembly.fna"), pairs, max_mismatches=2, max_edits=1)
+print(pcr.pairs, pcr.amplicons[0].size, pcr.to_document()["tool"]["engine"])
+```
+
+```bash
+gseek ispcr -p primers.tsv -q assembly.fna --max-mismatches 2 --max-edits 1 -f tsv
+```
+
+Pairwise alignment is pure Python with no external tool, index, or subprocess:
+
+```python
+hit = gseek.pairwise_align("ACGTTGCA", "TTTTACGTTGCAGGGG", mode="infix", max_edits=1)
+print(hit.distance, hit.alignments[0].tags["cigar"])
+```
+
+```bash
+gseek pairwise -q ACGTTGCA -t TTTTACGTTGCAGGGG -m infix -f json
+```
+
+## 7. Verify and replay
 
 ```bash
 gseek verify runs/sample.manifest.json
@@ -148,7 +174,7 @@ gseek replay runs/sample.manifest.json --check --json
 - Replay never executes arbitrary argv strings stored in JSON; it asks the
   adapter to plan again.
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 Errors are one-line `gseek.error/1` JSON on stderr by default:
 
@@ -165,7 +191,7 @@ gseek --error-format text align --backend blast --query q.fna --target t.fna
 Library callers catch `gseek.GseekError` and read `code`, `context`, `hint`,
 and `exit_code`. See the [error model](errors.md).
 
-## 8. Next
+## 9. Next
 
 - [CLI reference](cli.md) — JSON output, exit codes, automation conventions.
 - [API reference](api.md) — result models, adapter protocol, indexes, schemas.

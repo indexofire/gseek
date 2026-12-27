@@ -38,8 +38,9 @@ one-line `gseek.error/1` JSON envelope applies to errors raised after parsing.
 | `gseek verify PATH [--json] [--strict-paths]` | alias for the above |
 | `gseek replay PATH [--check] [--json] [--strict-paths]` | re-plan and replay; never executes old argv |
 | `gseek ispcr -p PRIMERS -q FASTA [-f table\|tsv\|json]` | in-silico PCR: positive primer pairs and product sizes |
+| `gseek pairwise -q QUERY -t TARGET [-m global\|infix\|local]` | pairwise alignment (no external tool) |
 | `gseek align ...` | align FASTA/FASTQ to target(s) |
-| `gseek distance ...` | mash/sourmash/skani distance or ANI |
+| `gseek distance ...` | mash/sourmash/skani/fastANI/sylph distance or ANI |
 
 ## align
 
@@ -81,9 +82,42 @@ gseek distance \
 ```
 
 `--external-reference` means the reference is already a sketch or database — a
-single `.msh` / `.sig` / `.zip`, a sourmash rocksdb directory, or a skani
-database directory — rather than FASTA to be indexed. gseek does not re-sketch
-it; directories are recorded by a deterministic tree hash.
+single `.msh` / `.sig` / `.zip`, a sourmash rocksdb directory, a skani database
+directory, or a sylph `.syldb`/`.syl2db` database — rather than FASTA to be
+indexed. gseek does not re-sketch it; directories are recorded by a
+deterministic tree hash. `fastANI` compares FASTA references directly and needs
+no persistent index.
+
+## ispcr
+
+```bash
+gseek ispcr \
+  --primers primers.tsv \
+  --query assembly.fna \
+  --max-mismatches 2 \
+  --max-edits 1 \
+  --min-size 100 --max-size 1000 \
+  -f tsv -o amplicons.tsv
+```
+
+- `-p/--primers` and `-q/--query` are repeatable; primer tables are TSV or `gseek.primers/1` JSON.
+- `-f/--format` is `table` (default), `tsv`, or `json`; `-o/--output` writes a file instead of stdout.
+- `gseek.ispcr/1` records the actual `tool.engine` (`rust`, `python`, or `mixed`).
+
+## pairwise
+
+```bash
+gseek pairwise \
+  --query ACGTTGCA \
+  --target TTTTACGTTGCAGGGG \
+  --mode infix \
+  --max-edits 1 \
+  -f json -o pairwise.json
+```
+
+- `-m/--mode` is `global`, `infix` (default), or `local`; local mode also accepts `--match`, `--mismatch`, `--gap`.
+- `-q/--query` and `-t/--target` accept sequences or FASTA paths.
+- Result schema is `gseek.pairwise/1`.
 
 ## Machine-readable output
 

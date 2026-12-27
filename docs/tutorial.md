@@ -16,6 +16,10 @@ bioinformatics environment but have not used gseek before.
 - records reproducible run manifests and can replay them;
 - provides a `legacy | gseek | shadow` switch for consumers.
 
+It also ships in-process `ispcr` (bundled Rust scanner + Python fallback),
+`pairwise_align` (global/infix/local alignment with CIGAR), and `gseek.testing`
+for golden-fixture provenance and consumer parity checks.
+
 It does **not** decide whether an allele is valid, whether a species call is
 correct, or which phenotype a genome has. Those are consumer rules.
 
@@ -32,9 +36,9 @@ pip install gseek==0.10.8
 External tools are not Python dependencies. Install the ones you need:
 
 ```bash
-pixi add blast minimap2 mummer4 kma bwa mash sourmash skani
+pixi add blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobealign minibwa diamond fastani mash sourmash skani sylph
 # or
-conda install -c bioconda blast minimap2 mummer4 kma bwa mash sourmash skani
+conda install -c bioconda blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobealign minibwa diamond fastani mash sourmash skani sylph
 ```
 
 Check the environment:
@@ -203,8 +207,9 @@ for row in distance.records:
 ```
 
 `external_reference=True` is for a prebuilt sketch/database (`.msh`,
-sourmash `.sig`/rocksdb, skani database). Without it, gseek builds the
-reference index/sketch from FASTA.
+sourmash `.sig`/rocksdb, skani database, sylph `.syldb`/`.syl2db`). Without it,
+gseek builds the reference index/sketch from FASTA. `fastANI` compares FASTA
+references directly and needs no persistent index.
 
 ## 9. Manifests, verify, and replay
 

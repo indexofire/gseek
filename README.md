@@ -7,10 +7,12 @@
 **English** | [简体中文](README.zh.md)
 
 `gseek` is a zero-runtime-dependency Python library that puts a stable,
-reproducible interface around DNA alignment and distance tools. It normalizes
-requests and results for BLAST+, minimap2, MUMmer4, KMA, BWA, bowtie2,
-strobealign, minibwa, mash, sourmash, and skani, with content-addressed indexes
-and replayable run manifests.
+reproducible interface around DNA alignment and distance tools. It provides
+15 built-in backends covering BLAST+, minimap2, MUMmer4, KMA, BWA, BWA-MEM2,
+Bowtie 2, strobealign, minibwa, DIAMOND, fastANI, mash, sourmash, skani, and
+sylph, with content-addressed indexes and replayable run manifests. It also
+ships in-process in-silico PCR (`ispcr`), pairwise alignment (`pairwise`), and
+consumer parity tooling (`testing`).
 
 It is the shared alignment layer for [gside](https://github.com/indexofire/gside),
 [gspec](https://github.com/indexofire/gspec), and
@@ -55,13 +57,17 @@ and lets the consumer apply thresholds and business rules.
 | `minimap2` | FASTA / FASTQ / paired | alignment | target |
 | `kma` | FASTA / FASTQ / paired | alignment | target |
 | `mummer` | FASTA | alignment (MUMmer 4) | none |
-| `bwa` | FASTA / FASTQ / paired | alignment | target |
-| `bowtie2` | FASTA / FASTQ / paired | alignment | target |
+| `bwa` | FASTA / FASTQ / paired | alignment (SAM) | target |
+| `bwa-mem2` | FASTA / FASTQ / paired | alignment (SAM) | target |
+| `bowtie2` | FASTA / FASTQ / paired | alignment (SAM) | target |
 | `strobealign` | FASTA / FASTQ / paired | alignment (SAM) | target (optional; needs `read_length`) |
 | `minibwa` | FASTA / FASTQ / paired | alignment (SAM) | target |
+| `diamond` | FASTA (protein/DNA tasks) | alignment (outfmt 6) | target |
+| `fastani` | FASTA / FASTQ | ANI distance | none |
 | `mash` | FASTA / FASTQ | distance / screen | sketch |
 | `sourmash` | FASTA / FASTQ | distance / search / gather | sketch |
 | `skani` | FASTA | ANI distance | sketch |
+| `sylph` | FASTQ / paired | ANI / containment distance | none (external database) |
 
 External tools are installed separately (conda, Bioconda, pixi, or system
 packages); `gseek` discovers them at runtime and reports actionable errors when
@@ -83,9 +89,9 @@ pixi install
 External tools:
 
 ```bash
-pixi add blast minimap2 mummer4 kma bwa bowtie2 strobealign minibwa mash sourmash skani
+pixi add blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobealign minibwa diamond fastani mash sourmash skani sylph
 # or
-conda install -c bioconda blast minimap2 mummer4 kma bwa bowtie2 strobealign minibwa mash sourmash skani
+conda install -c bioconda blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobealign minibwa diamond fastani mash sourmash skani sylph
 ```
 
 The package itself has no third-party runtime dependencies.
@@ -141,6 +147,28 @@ result = gseek.distance(
 `distance` supports mash, sourmash, and skani. `external_reference=True` means
 the reference is already a sketch/database rather than FASTA to be indexed.
 
+### In-silico PCR and pairwise alignment
+
+`gseek` also includes two in-process, zero-tool capabilities:
+
+- `gseek.ispcr` — in-silico PCR with a bundled Rust q-gram scanner by default
+  and a pure-Python fallback; reads TSV or `gseek.primers/1` JSON primer tables.
+- `gseek.pairwise` — Edlib-style pairwise alignment (`global` / `infix` /
+  `local`) returning `AlignmentRecord` objects with CIGAR strings.
+
+```python
+pairs = gseek.read_primers(Path("primers.tsv"))
+pcr = gseek.ispcr(Path("assembly.fna"), pairs, max_mismatches=2, max_edits=1)
+print(pcr.pairs, pcr.amplicons[0].size, pcr.to_document()["tool"]["engine"])
+
+hit = gseek.pairwise_align("ACGTTGCA", "TTTTACGTTGCAGGGG", mode="infix", max_edits=1)
+print(hit.distance, hit.alignments[0].tags["cigar"])
+```
+
+`gseek.testing` provides golden-fixture provenance, declarative record parity
+(`compare_records` / `to_golden`), consumer formula libraries, and shadow-mode
+comparison for gside, gspec, and gmlst migration.
+
 ## Result model
 
 `gseek.align()` returns an `AlignmentResult` containing normalized
@@ -183,6 +211,10 @@ gseek align \
 
 gseek verify runs/sample.manifest.json
 gseek replay runs/sample.manifest.json --check --json
+
+# no-tool built-ins
+gseek ispcr -p primers.tsv -q assembly.fna -f tsv
+gseek pairwise -q ACGTTGCA -t TTTTACGTTGCAGGGG -m infix -f json
 ```
 
 Results go to stdout (or `-o`), errors to stderr as `gseek.error/1` JSON by
@@ -258,12 +290,16 @@ pixi run test-cov      # coverage gate
 pixi run lint          # ruff check + format --check
 pixi run typecheck     # pyright
 pixi run check         # lint + typecheck + test
+cargo fmt --all --manifest-path rust/ispcr/Cargo.toml -- --check
+cargo clippy --release --locked --all-targets --manifest-path rust/ispcr/Cargo.toml -- -D warnings
+cargo test --release --locked --manifest-path rust/ispcr/Cargo.toml
 ```
 
 Integration tests need the external tools and are skipped when a binary is
-absent. The test suite currently passes **350 tests** (36 skipped integration
-cases without optional tools) and covers adapter planning/parsing, execution,
-indexing, manifests, replay, and consumer parity.
+absent. The test suite currently passes **1013 tests** (45 skipped integration
+cases without optional tools; coverage **91.49%**) and covers adapter
+planning/parsing, execution, indexing, manifests, replay, Rust/Python `ispcr`
+parity, pairwise alignment, and consumer parity.
 
 ## Design principles
 

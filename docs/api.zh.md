@@ -9,7 +9,7 @@
 
 ## 0. 当前状态
 
-M0 基座与 M1–M4 适配器已实现。
+M0 基座与 M1–M4 适配器已实现，共 15 个内置后端，并包含进程内 `ispcr`、`pairwise` 与 `testing` 工具。
 
 | 后端 | 输入 | 索引 | 操作 |
 | --- | --- | --- | --- |
@@ -17,13 +17,17 @@ M0 基座与 M1–M4 适配器已实现。
 | `minimap2` | FASTA / FASTQ / paired | target | 比对 |
 | `kma` | FASTA / FASTQ / paired | target | 比对 |
 | `mummer` | FASTA | 无 | 比对（MUMmer 4） |
-| `bwa` | FASTA / FASTQ / paired | target | 比对 |
-| `bowtie2` | FASTA / FASTQ / paired | target | 比对 |
+| `bwa` | FASTA / FASTQ / paired | target | 比对（SAM） |
+| `bwa-mem2` | FASTA / FASTQ / paired | target | 比对（SAM） |
+| `bowtie2` | FASTA / FASTQ / paired | target | 比对（SAM） |
 | `strobealign` | FASTA / FASTQ / paired | target（可选） | 比对（SAM） |
 | `minibwa` | FASTA / FASTQ / paired | target | 比对（SAM） |
+| `diamond` | FASTA | target | 比对（outfmt 6） |
+| `fastani` | FASTA / FASTQ | 无 | ANI 距离 |
 | `mash` | FASTA / FASTQ | sketch | 距离 / screen |
 | `sourmash` | FASTA / FASTQ | sketch | search / gather |
 | `skani` | FASTA | sketch | ANI 距离 |
+| `sylph` | FASTQ / paired | 无（外部数据库） | ANI / containment 距离 |
 
 下文所有符号都可以从顶层包导入：
 
@@ -137,12 +141,16 @@ gseek.align(
 | `kma` | 需要 target 索引；无坐标；仅 FASTQ 有 depth |
 | `mummer` | 仅 FASTA；MUMmer 4.x；无持久索引 |
 | `bwa` | 需要 target 索引；SAM/CIGAR；默认跳过 secondary |
+| `bwa-mem2` | BWA-MEM2 变体（CLI/SAM 面相同，独立索引命名空间）；需要 target 索引；支持双端；默认跳过 secondary |
 | `bowtie2` | 需要 target 索引；SAM；双端 `-1/-2`；支持 presets |
+| `diamond` | DIAMOND 蛋白/DNA 搜索；FASTA；target 数据库；outfmt 6；blastp/blastx 任务 |
 | `strobealign` | 短读段；SAM；默认即时索引，传入 `read_length` 时缓存 `.sti`；`profile="noisy"` 或 `read_length`；支持 `mcs`、`max_secondary`；默认跳过 secondary |
 | `minibwa` | 需要可复用 FM-index（`.mbw` + `.l2b`）；SAM；支持双端；预设 `adap`/`sr`/`lr`；`eqx`、受限 secondary；默认仅 primary |
+| `fastani` | alignment-free ANI；FASTA/FASTQ；无持久索引；只报告 ≥80% ANI 的配对；`-o` 必需 |
 | `mash` | 默认 `dist`；read screening 用 `params={"mode":"screen"}` |
 | `sourmash` | 每次调用一个 query 文件；`containment` 切换语义 |
 | `skani` | 仅 FASTA；sketch 数据库；返回 ANI + aligned fraction |
+| `sylph` | FASTQ（支持双端）；对 `.syldb`/`.syl2db` 外部数据库计算 ANI/containment；无索引 |
 
 ### 2.2 `gseek.iter_align`
 

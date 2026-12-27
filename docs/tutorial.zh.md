@@ -15,6 +15,10 @@ gseek 的 Python 用户。
 - 记录可复现 run manifest，并可回放；
 - 为消费者提供 `legacy | gseek | shadow` 切换。
 
+它还提供进程内 `ispcr`（内置 Rust 扫描器 + Python 回退）、`pairwise_align`
+（global/infix/local 比对与 CIGAR）以及用于 golden 夹具 provenance 和消费者
+parity 校验的 `gseek.testing`。
+
 它**不**判断 allele 是否有效、物种判定是否正确、基因型/表型是什么；这些是消费者规则。
 
 ![gseek 请求流程](assets/diagrams/request-flow.zh.png)
@@ -30,9 +34,9 @@ pip install gseek==0.10.8
 外部工具不是 Python 依赖，按需安装：
 
 ```bash
-pixi add blast minimap2 mummer4 kma bwa mash sourmash skani
+pixi add blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobealign minibwa diamond fastani mash sourmash skani sylph
 # 或
-conda install -c bioconda blast minimap2 mummer4 kma bwa mash sourmash skani
+conda install -c bioconda blast minimap2 mummer4 kma bwa bwa-mem2 bowtie2 strobealign minibwa diamond fastani mash sourmash skani sylph
 ```
 
 检查环境：
@@ -197,7 +201,8 @@ for row in distance.records:
 ```
 
 `external_reference=True` 用于预构建 sketch/数据库（`.msh`、sourmash `.sig`/
-rocksdb、skani database）。不传时，gseek 从 FASTA 构建 reference 索引/sketch。
+rocksdb、skani database、sylph `.syldb`/`.syl2db`）。不传时，gseek 从 FASTA
+构建 reference 索引/sketch。`fastANI` 直接比较 FASTA reference，不需要持久索引。
 
 ## 9. Manifest、verify 与 replay
 

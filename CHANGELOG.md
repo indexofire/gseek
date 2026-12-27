@@ -46,6 +46,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- **Documentation refreshed for current capabilities**: README, docs home,
+  quickstart, CLI/API/tutorial references (English and Chinese) now list all
+  15 backends, BWA-MEM2, DIAMOND, fastANI, sylph, in-silico PCR, pairwise
+  alignment, parity tooling, current test/coverage figures, and the Rust
+  toolchain/CI build workflow.
 - **`ispcr/1` records the actual scanner engine**: `tool.engine` reports
   `rust`, `python`, or `mixed` for a run (and the batch aggregate), making
   fallback behavior auditable.

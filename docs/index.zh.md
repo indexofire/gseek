@@ -2,14 +2,15 @@
 
 # gseek
 
-**八种 DNA 工具，一个可复现的比对层。**
+**15 种 DNA 工具、电子 PCR 与双序列比对的统一可复现层。**
 
-`gseek` 把 BLAST+、minimap2、MUMmer4、KMA、BWA、mash、sourmash 与 skani
-统一到同一套 request/result 模型，提供内容寻址索引、无损 records 与可回放
-manifest。零第三方运行时依赖，`ispcr` 内置 Rust 加速器。
+`gseek` 把 BLAST+、minimap2、MUMmer4、KMA、BWA、BWA-MEM2、Bowtie 2、
+strobealign、minibwa、DIAMOND、fastANI、mash、sourmash、skani 与 sylph
+统一到同一套 request/result 模型，提供内容寻址索引、无损 records、可回放
+manifest、内置 Rust 加速电子 PCR，以及进程内双序列比对。零第三方运行时依赖。
 
 <span class="gseek-badge">Python ≥ 3.12</span>
-<span class="gseek-badge">8 个后端</span>
+<span class="gseek-badge">15 个后端</span>
 <span class="gseek-badge">Rust 加速 ispcr</span>
 <span class="gseek-badge">MIT</span>
 
@@ -59,6 +60,10 @@ manifest。零第三方运行时依赖，`ispcr` 内置 Rust 加速器。
 
 *调用方共享同一套 API；适配器只规划命令、解析输出；生物学规则留在调用方。*
 
+除外部后端外，gseek 还内置进程内 `gseek.ispcr`（Rust 扫描器 + Python 回退）、
+`gseek.pairwise`（global / infix / local 比对）与 `gseek.testing`（golden 夹具
+provenance 与声明式 parity 比较）。
+
 ## 后端
 
 | 后端 | 输入 | 索引 | 操作 |
@@ -67,10 +72,17 @@ manifest。零第三方运行时依赖，`ispcr` 内置 Rust 加速器。
 | `minimap2` | FASTA / FASTQ / paired | target | 比对 |
 | `kma` | FASTA / FASTQ / paired | target | 比对 |
 | `mummer` | FASTA | 无 | 比对（MUMmer 4） |
-| `bwa` | FASTA / FASTQ / paired | target | 比对 |
+| `bwa` | FASTA / FASTQ / paired | target | 比对（SAM） |
+| `bwa-mem2` | FASTA / FASTQ / paired | target | 比对（SAM） |
+| `bowtie2` | FASTA / FASTQ / paired | target | 比对（SAM） |
+| `strobealign` | FASTA / FASTQ / paired | target（可选） | 比对（SAM） |
+| `minibwa` | FASTA / FASTQ / paired | target | 比对（SAM） |
+| `diamond` | FASTA | target | 比对（outfmt 6） |
+| `fastani` | FASTA / FASTQ | 无 | ANI 距离 |
 | `mash` | FASTA / FASTQ | sketch | 距离 / screen |
-| `sourmash` | FASTA / FASTQ | sketch | search / gather |
+| `sourmash` | FASTA / FASTQ | sketch | 距离 / search / gather |
 | `skani` | FASTA | sketch | ANI 距离 |
+| `sylph` | FASTQ / paired | 无（外部数据库） | ANI / containment 距离 |
 
 ## 安装
 

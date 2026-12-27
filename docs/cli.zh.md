@@ -37,8 +37,9 @@ gseek --error-format {json,text} <command> ...
 | `gseek verify PATH [--json] [--strict-paths]` | 同上，便捷别名 |
 | `gseek replay PATH [--check] [--json] [--strict-paths]` | 重新规划并重放，不执行旧 argv |
 | `gseek ispcr -p PRIMERS -q FASTA [-f table\|tsv\|json]` | 电子 PCR：阳性引物对与产物大小 |
+| `gseek pairwise -q QUERY -t TARGET [-m global\|infix\|local]` | 双序列比对（无需外部工具） |
 | `gseek align ...` | 比对 FASTA/FASTQ 到 target |
-| `gseek distance ...` | mash/sourmash/skani 距离/ANI |
+| `gseek distance ...` | mash/sourmash/skani/fastANI/sylph 距离/ANI |
 
 ## align
 
@@ -77,8 +78,40 @@ gseek distance \
 ```
 
 `--external-reference` 表示 `--reference` 是预构建产物：单个 `.msh` / `.sig` /
-`.zip`，或 sourmash rocksdb / skani database 目录，而不是待建索引的 FASTA。
-gseek 不会重新 sketch；目录按确定性 tree hash 记录。
+`.zip`，或 sourmash rocksdb、skani database、sylph `.syldb`/`.syl2db`
+数据库目录，而不是待建索引的 FASTA。gseek 不会重新 sketch；目录按确定性
+tree hash 记录。`fastANI` 直接比较 FASTA reference，不需要持久索引。
+
+## ispcr
+
+```bash
+gseek ispcr \
+  --primers primers.tsv \
+  --query assembly.fna \
+  --max-mismatches 2 \
+  --max-edits 1 \
+  --min-size 100 --max-size 1000 \
+  -f tsv -o amplicons.tsv
+```
+
+- `-p/--primers` 与 `-q/--query` 可重复；引物表为 TSV 或 `gseek.primers/1` JSON。
+- `-f/--format` 为 `table`（默认）、`tsv` 或 `json`；`-o/--output` 写文件而不是 stdout。
+- `gseek.ispcr/1` 记录实际 `tool.engine`（`rust`、`python` 或 `mixed`）。
+
+## pairwise
+
+```bash
+gseek pairwise \
+  --query ACGTTGCA \
+  --target TTTTACGTTGCAGGGG \
+  --mode infix \
+  --max-edits 1 \
+  -f json -o pairwise.json
+```
+
+- `-m/--mode` 为 `global`、`infix`（默认）或 `local`；local 模式还接受 `--match`、`--mismatch`、`--gap`。
+- `-q/--query` 与 `-t/--target` 接受序列或 FASTA 路径。
+- 结果 schema 为 `gseek.pairwise/1`。
 
 ## 机器可读输出
 
